@@ -42,7 +42,7 @@ namespace NoImNotAHumanAccess.Interop
     ///     in ways the dump gives us no reason to want.
     ///
     /// Why suppressing is safe HERE: this mod deliberately does not use Unity's UIA/AssistiveSupport path at all
-    /// (it speaks through UniversalSpeech directly — see UalAnnouncer) because the IL2CPP build stripped
+    /// (it speaks through Prism directly — see PrismAnnouncer) because the IL2CPP build stripped
     /// AccessibilityNode/Hierarchy out of GameAssembly.dll, so the engine exposes no useful UIA tree to suppress.
     /// The only caller is Unity's analytics session tracking, which discards the result.
     ///

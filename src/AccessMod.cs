@@ -7,7 +7,7 @@ using NoImNotAHumanAccess.Speech;
 using NoImNotAHumanAccess.World;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(NoImNotAHumanAccess.AccessMod), "I'm a Blind Human", "1.0.3", "objectinspace")]
+[assembly: MelonInfo(typeof(NoImNotAHumanAccess.AccessMod), "I'm a Blind Human", "1.1.0", "objectinspace")]
 [assembly: MelonGame("Trioskaz", "NoImNotAHuman")]
 
 namespace NoImNotAHumanAccess
@@ -66,7 +66,7 @@ namespace NoImNotAHumanAccess
         // Fridge = hover-only grid; Radio = gamepad-only knob; ThreeD = Move is WASD, UI map inactive). So the mod claims
         // arrows in EXACTLY those four contexts and NEVER in MainMenu/Pause (where the game's own uGUI Navigate uses them
         // — see the ctx guards below). See memory project-nimnah-arrows-for-stepping-feasibility + project-nimnah-input-
-        // bindings-rip. NOTE: JAWS swallows arrows; JAWS users need the separate jaws/ pass-through script (the old
+        // bindings-rip. NOTE: JAWS swallows arrows and there is currently no workaround (the F11 relay is gone, and the old
         // PageUp/PageDown fallback was removed per the user's "replace outright" decision — NVDA works natively).
         //
         // Up/Down = step every vertical list (3D action menu, 2D room photo, fridge). Enter = activate the selection.
@@ -103,7 +103,7 @@ namespace NoImNotAHumanAccess
             _prefs = MelonPreferences.CreateCategory("ImABlindHuman");
             _suppressUiaEvents = _prefs.CreateEntry("SuppressUnityUiaEvents", true,
                 description: "Work around the Unity alt-tab crash (UUM-126552) by neutering UnityPlayer's "
-                           + "UiaRaiseAutomationEvent import. Safe: this mod speaks via UniversalSpeech, not Unity UIA. "
+                           + "UiaRaiseAutomationEvent import. Safe: this mod speaks via Prism, not Unity UIA. "
                            + "Set false once the game ships Unity 6000.3.14f1 or newer.");
             if (_suppressUiaEvents.Value)
                 UiaEventSuppressor.Apply(LoggerInstance);
@@ -113,14 +113,10 @@ namespace NoImNotAHumanAccess
             LoggerInstance.Msg("Initializing native speech channel...");
             try
             {
-                // UnityAccessibilityLib (UniversalSpeech) — speaks to NVDA/JAWS/etc. DIRECTLY, with SAPI fallback.
-                // Replaced NativeAnnouncer (Unity AssistiveSupport): that routed through SendAnnouncementNotification,
-                // a low-priority UIA notification the reader services on a slow poll — measured 0 ms on our side but
-                // multi-second to reach the reader. UniversalSpeech is immediate and supports real interrupt (Stop +
-                // Announce). The in-engine fix (focus via AccessibilityHierarchy) is impossible here: the game's IL2CPP
-                // build stripped AccessibilityNode/Hierarchy out of GameAssembly.dll entirely (see project memory).
-                // Requires UniversalSpeech.dll (64-bit) in the game root — the build deploys it.
-                _speech = new UalAnnouncer();
+                // Prism speaks to NVDA/JAWS/etc. DIRECTLY, or a Windows voice if none is running. Unity's AssistiveSupport is not an option:
+                // its announcements are low-priority UIA notifications that reached the reader seconds late, and the
+                // game's IL2CPP build stripped AccessibilityNode/Hierarchy out of GameAssembly.dll entirely.
+                _speech = new PrismAnnouncer();
                 LoggerInstance.Msg($"Speech channel: {_speech.Name}, available={_speech.IsAvailable}.");
                 _menuNarrator = new MenuNarrator(_speech);
 
@@ -217,6 +213,11 @@ namespace NoImNotAHumanAccess
                 LoggerInstance.Error($"Failed to create native speech channel: {e}");
                 _speech = null;
             }
+        }
+
+        public override void OnDeinitializeMelon()
+        {
+            (_speech as IDisposable)?.Dispose();
         }
 
         public override void OnLateInitializeMelon()

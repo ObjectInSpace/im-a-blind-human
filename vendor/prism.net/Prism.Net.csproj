@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Our own project file; src/ is unmodified upstream source. See VENDORED.md. -->
+  <PropertyGroup>
+    <!-- MelonLoader hosts mods on .NET 6; upstream's other targets (net10.0, net48) can't load there or aren't needed. -->
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Deterministic>true</Deterministic>
+    <RootNamespace>Prism</RootNamespace>
+    <AssemblyName>Prism.Net</AssemblyName>
+    <Version>0.18.4</Version>
+  </PropertyGroup>
+</Project>

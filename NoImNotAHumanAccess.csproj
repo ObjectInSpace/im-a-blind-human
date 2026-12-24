@@ -13,7 +13,9 @@
     <Deterministic>true</Deterministic>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- We only compile src/. decompiled/ and artifacts/ hold reference C# for reading, not building. -->
-    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- All default items are off, not just Compile: DLLs picked up as default None items take precedence over the
+         HintPaths below, so stale copies under artifacts/ would silently replace the game's real assemblies. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
   </PropertyGroup>
 
   <ItemGroup>
@@ -53,10 +55,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Copy-local so UnityAccessibilityLib.dll lands in bin/ and the deploy target can ship it into Mods/ next to
-         us — MelonLoader resolves it from there. Without this, a library PackageReference isn't copied to output and
-         SpeechManager would throw FileNotFoundException at load. -->
-    <PackageReference Include="UnityAccessibilityLib" Version="2.0.0" Private="true" />
+    <!-- Managed Prism binding, vendored because it isn't on NuGet (see vendor/prism.net/VENDORED.md). Its Prism.Net.dll
+         lands in bin/ and is deployed to Mods/ next to us, where MelonLoader resolves it. -->
+    <ProjectReference Include="vendor\prism.net\Prism.Net.csproj" />
   </ItemGroup>
 
   <!--
@@ -68,35 +69,13 @@
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\Mods" OverwriteReadOnlyFiles="true" />
     <Message Importance="high" Text="Deployed $(TargetFileName) -&gt; $(GameDir)\Mods" />
 
-    <!-- The managed UnityAccessibilityLib.dll (NuGet) must sit in Mods next to us or MelonLoader can't resolve it.
-         A library PackageReference is NOT copied to the output dir, so we pull it straight from the resolved
-         reference set (@(ReferenceCopyLocalPaths) / @(ReferencePathWithRefAssemblies)) by filename — robust against
-         the NuGet cache location. Fails the build loudly if it can't be found, rather than silently shipping a mod
-         that throws FileNotFoundException at load. -->
-    <ItemGroup>
-      <UalManagedDll Include="@(ReferenceCopyLocalPaths);@(ReferencePathWithRefAssemblies);@(ReferencePath)"
-                     Condition="'%(Filename)' == 'UnityAccessibilityLib'" />
-    </ItemGroup>
-    <Error Text="Could not locate UnityAccessibilityLib.dll among resolved references; cannot deploy it to Mods."
-           Condition="'@(UalManagedDll)' == ''" />
-    <Copy SourceFiles="@(UalManagedDll)" DestinationFolder="$(GameDir)\Mods" OverwriteReadOnlyFiles="true" />
-    <Message Importance="high" Text="Deployed UnityAccessibilityLib.dll (@(UalManagedDll)) -&gt; $(GameDir)\Mods" />
+    <Copy SourceFiles="$(TargetDir)Prism.Net.dll" DestinationFolder="$(GameDir)\Mods" OverwriteReadOnlyFiles="true" />
+    <Message Importance="high" Text="Deployed Prism.Net.dll -&gt; $(GameDir)\Mods" />
 
-    <!-- The native UniversalSpeech x64 DLLs must sit in the GAME ROOT (next to the exe), not Mods — UniversalSpeech
-         is P/Invoked by bare name, and it in turn dlopens its screen-reader client DLLs (nvdaControllerClient.dll for
-         NVDA, ZDSRAPI.dll for ZhengDu) from the same directory, so the WHOLE SET must be co-located or NVDA output
-         silently degrades to SAPI. JAWS 10+ is reached via in-proc FSAPI (no client DLL needed). The 64-bit build is
-         from http://vrac.quentinc.net/UniversalSpeech.zip (bin/64/) — NOT on NuGet or GitHub releases, so it's
-         vendored in libs/. Guarded so the build still succeeds before it's placed, but warns loudly. -->
-    <ItemGroup>
-      <NativeSpeechDll Include="$(MSBuildProjectDirectory)\libs\*.dll" />
-    </ItemGroup>
-    <Copy SourceFiles="@(NativeSpeechDll)" DestinationFolder="$(GameDir)" OverwriteReadOnlyFiles="true"
-          Condition="'@(NativeSpeechDll)' != ''" />
-    <Message Importance="high" Text="Deployed native speech DLLs (@(NativeSpeechDll->'%(Filename)%(Extension)')) -&gt; $(GameDir)"
-             Condition="'@(NativeSpeechDll)' != ''" />
-    <Warning Text="libs\*.dll NOT FOUND — speech will be silent/SAPI-only. Place the x64 UniversalSpeech.dll + nvdaControllerClient.dll (from http://vrac.quentinc.net/UniversalSpeech.zip, bin/64) in libs\."
-             Condition="'@(NativeSpeechDll)' == ''" />
+    <!-- Native prism.dll (x64) goes in the GAME ROOT next to the exe, where P/Invoke finds it by bare name. It has the
+         NVDA client built in, so no companion DLLs are needed. -->
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\libs\prism.dll" DestinationFolder="$(GameDir)" OverwriteReadOnlyFiles="true" />
+    <Message Importance="high" Text="Deployed prism.dll -&gt; $(GameDir)" />
   </Target>
 
 </Project>

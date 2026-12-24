@@ -1,27 +1,30 @@
 # I'm a Blind Human
 
-A screen reader accessibility mod for the horror game **[No, I'm not a Human](https://store.steampowered.com/app/2371310/No_Im_not_a_Human/)** (Trioskaz).
+A screen reader accessibility mod for the horror game **[No, I'm not a Human](https://store.steampowered.com/app/3180070/)** (Trioskaz).
 
 The game is a narrative, visually-driven experience with no built-in screen reader support. This mod speaks the game's text — dialogue, menus, prompts, inspection signs, and a status readout — directly to your screen reader, and makes the mouse-and-look interactions (menus, the room photo, the fridge, the radio dial, the phone) navigable from the keyboard.
 
-Blind and low-vision players can play with NVDA, JAWS, or Windows Narrator running. With no screen reader running, speech falls back to Windows SAPI.
+Blind and low-vision players can play with NVDA, JAWS, or Windows Narrator running. With no screen reader running, speech falls back to a built-in Windows voice.
 
 ## Requirements
 
 - **No, I'm not a Human** (Steam, Windows 64-bit)
-- **[MelonLoader](https://github.com/LavaGang/MelonLoader/releases/latest)** v0.7+ installed into the game
-- A screen reader (NVDA, JAWS, or Narrator) — optional; without one, speech uses Windows SAPI
+- **[MelonLoader](https://github.com/LavaGang/MelonLoader/releases/latest)** v0.7+ installed into the game (tested with 0.7.5)
+- **[.NET 6 Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-6.0.36-windows-x64-installer)**, which MelonLoader needs and, as of 0.7.5, no longer downloads for you
+- A screen reader (NVDA, JAWS, or Narrator) — optional; without one, speech uses a built-in Windows voice
 
 ## Installation
 
-1. Install **MelonLoader** into the game (run its installer and point it at `NoImNotAHuman.exe`). One-time step; not bundled here.
+1. Install the **.NET 6 Runtime (x64)** if you don't have it, then install **MelonLoader** into the game (run its installer and point it at `NoImNotAHuman.exe`). One-time step; not bundled here.
 2. Download the latest release zip from the [Releases page](https://github.com/ObjectInSpace/im-a-blind-human/releases).
 3. Extract the zip into your game folder (`...\steamapps\common\No, I'm not a Human\`), keeping the folder structure. This places:
-   - `Mods\NoImNotAHumanAccess.dll` and `Mods\UnityAccessibilityLib.dll`
-   - `UniversalSpeech.dll`, `nvdaControllerClient.dll`, `ZDSRAPI.dll` in the **game root** (next to `NoImNotAHuman.exe`)
+   - `Mods\NoImNotAHumanAccess.dll` and `Mods\Prism.Net.dll`
+   - `prism.dll` in the **game root** (next to `NoImNotAHuman.exe`)
 4. Launch the game. You should hear *"I'm a Blind Human accessibility mod loaded."*
 
-> **The native speech DLLs must sit in the game root next to the exe.** UniversalSpeech loads `nvdaControllerClient.dll` from there for NVDA. If they're missing or misplaced, speech silently falls back to SAPI — or goes silent.
+> **`prism.dll` must sit in the game root next to the exe.** Without it there is no speech, and MelonLoader's log says so.
+
+If you're upgrading from 1.0.3 or earlier, you can delete `Mods\UnityAccessibilityLib.dll`, `UniversalSpeech.dll`, `nvdaControllerClient.dll`, and `ZDSRAPI.dll`; the mod no longer uses them.
 
 ## Keyboard
 
@@ -38,12 +41,12 @@ The mod claims the arrow keys and Enter **only** in the four contexts where the 
 ## Screen readers
 
 - **NVDA** — works out of the box; arrow keys pass through to the game.
-- **Narrator / SAPI** — works.
-- **JAWS** — speech works via FSAPI. JAWS swallows arrow keys, so menu navigation under JAWS needs the separate pass-through script (see `jaws/`). If arrows don't navigate for you, please file an issue.
+- **Narrator / no screen reader** — speech uses a built-in Windows voice, separate from Narrator's own.
+- **JAWS** — speech works via FSAPI. JAWS intercepts the arrow keys, so arrow-key navigation may not work, and the mod doesn't currently include a workaround. If you play with JAWS, please file an issue to say how it goes.
 
 ## How it works
 
-The game runs on Unity 6.3 with the **IL2CPP** scripting backend. The mod is a **[MelonLoader](https://github.com/LavaGang/MelonLoader/)** mod (MelonLoader injects it into the IL2CPP process). Speech is emitted through **[UnityAccessibilityLib](https://www.nuget.org/packages/UnityAccessibilityLib) / UniversalSpeech**, which talks to NVDA/JAWS/SAPI directly rather than through Unity's slower UIA notification channel.
+The game runs on Unity 6.3 with the **IL2CPP** scripting backend. The mod is a **[MelonLoader](https://github.com/LavaGang/MelonLoader/)** mod (MelonLoader injects it into the IL2CPP process). Speech is emitted through **[Prism](https://github.com/ethindp/prism)** and its **[prism.net](https://github.com/qt06/prism.net)** binding, which talk to NVDA, JAWS, and Windows voices directly rather than through Unity's slower UIA notification channel.
 
 Text is captured by hooking the game's own systems with Harmony:
 
@@ -55,7 +58,7 @@ Mod-authored strings pass through a small localization table; the game's own con
 
 ## Building from source
 
-Requires the .NET 6 SDK and a MelonLoader-patched copy of the game (running the game once after installing MelonLoader generates the IL2CPP interop assemblies the build references).
+Requires the .NET SDK (6 or later; developed with 10) and a MelonLoader-patched copy of the game (running the game once after installing MelonLoader generates the IL2CPP interop assemblies the build references).
 
 ```sh
 dotnet build -c Release
@@ -67,7 +70,7 @@ By default the build references the game at `D:\SteamLibrary\steamapps\Common\No
 dotnet build -c Release -p:GameDir="C:\Path\To\No, I'm not a Human"
 ```
 
-The native UniversalSpeech x64 DLLs are not on NuGet; place them in `libs\` (from <http://vrac.quentinc.net/UniversalSpeech.zip>, `bin/64/`) so the deploy target can ship them into the game root. See [`NoImNotAHumanAccess.csproj`](NoImNotAHumanAccess.csproj) for the full reference and deploy setup.
+Speech dependencies are included: `libs\prism.dll` is the official Prism 1.0.0-rc1 x64 build, and `vendor\prism.net\` holds the binding's source, pinned to a commit (see [`VENDORED.md`](vendor/prism.net/VENDORED.md)). See [`NoImNotAHumanAccess.csproj`](NoImNotAHumanAccess.csproj) for the full reference and deploy setup.
 
 ## Project layout
 
@@ -77,11 +80,12 @@ The native UniversalSpeech x64 DLLs are not on NuGet; place them in `libs\` (fro
 | `src/Dialogue/` | Yarn Spinner subtitle/dialogue hooks |
 | `src/Menus/` | Menu focus tracking and control narration |
 | `src/World/` | World interaction narrators (photo, fridge, radio, phone, signs, corpses, status, HUD) |
-| `src/Speech/` | Speech output abstraction over UniversalSpeech |
+| `src/Speech/` | Speech output abstraction over Prism |
+| `vendor/prism.net/` | Pinned source of the .NET binding for Prism |
 | `src/Interop/` | IL2CPP raw-interop helpers |
 | `docs/` | Research notes, feasibility findings, and the accessibility roadmap |
 | `release/` | Packaging script and staged release zips |
 
 ## License
 
-The mod and UnityAccessibilityLib are separate works. UniversalSpeech and its client DLLs are redistributed under their own licenses (included in release zips under `licenses\`).
+The mod, Prism, and prism.net are separate works. Prism and prism.net are redistributed under the MPL-2.0, along with the third-party licenses Prism carries (included in release zips under `licenses\`).
