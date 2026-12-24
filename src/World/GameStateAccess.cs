@@ -16,8 +16,8 @@ namespace NoImNotAHumanAccess.World
     /// ASavableClass</c>), NOT MonoBehaviours — so <c>FindObjectOfType</c> can't reach them. We instead pull them
     /// from the Zenject <c>DiContainer</c>: find the scene's <c>SceneContext</c> (a MonoBehaviour, so findable),
     /// read its <c>Container</c>, and call the NON-generic <c>Resolve(System.Type)</c> (the generic <c>Resolve&lt;T&gt;</c>
-    /// won't JIT in this interop build — same open-generic wall that breaks <c>GetComponents&lt;T&gt;</c>). Resolved
-    /// instances are cached; if any step fails we log and the status key degrades gracefully rather than throwing.
+    /// won't JIT in this interop build — same open-generic wall that breaks <c>GetComponents&lt;T&gt;</c>). They are
+    /// looked up again on each press; if any step fails we log and the status key degrades gracefully rather than throwing.
     ///
     /// CONSUMABLES (re-added 2026-06-04): <c>IConsumablesController.Count(EConsumable)</c> is the right source — it
     /// reads <c>ConsumablesSaveData.Storage</c>, the player's actual consumable counts. An earlier pass dropped this
@@ -31,7 +31,6 @@ namespace NoImNotAHumanAccess.World
         // the resolved instances' classes.
         private IntPtr _dayNight;       // IDayNightController instance ptr
         private IntPtr _consumables;    // IConsumablesController instance ptr
-        private bool _resolveAttempted;
 
         // Cached getter/method handles on the resolved instances' classes.
         private IntPtr _getDay, _getTimeOfDay, _getDayActions, _getMaxDayActions; // on IDayNightController
@@ -54,11 +53,11 @@ namespace NoImNotAHumanAccess.World
 
         /// <summary>
         /// Compose the spoken status string, e.g. "Day 3, night, Energy 2/5. 8 Beer, 1 Kombucha."
-        /// Returns null if state can't be read (caller speaks a fallback). Resolves controllers on first call.
+        /// Returns null if state can't be read (caller speaks a fallback). Looks the controllers up on each call.
         /// </summary>
         public string? Describe()
         {
-            EnsureResolved();
+            Resolve();
             if (!IsReady) return null;
 
             try
@@ -217,11 +216,10 @@ namespace NoImNotAHumanAccess.World
             }
         }
 
-        private void EnsureResolved()
+        /// <summary>Runs on every status press, never once per session: on the main menu there is nothing to find yet, and
+        /// loading a save creates new controllers, so a remembered result would be missing or stale.</summary>
+        private void Resolve()
         {
-            if (_resolveAttempted) return;
-            _resolveAttempted = true;
-
             try
             {
                 _dayNight = ZenjectResolver.Resolve("_Code.Infrastructure.DayNight", "IDayNightController");
@@ -247,7 +245,7 @@ namespace NoImNotAHumanAccess.World
             }
             catch (Exception e)
             {
-                MelonLogger.Warning($"[GameStateAccess] EnsureResolved threw: {e.Message}");
+                MelonLogger.Warning($"[GameStateAccess] Resolve threw: {e.Message}");
             }
         }
     }
