@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using MelonLoader;
 using NoImNotAHumanAccess.Interop;
@@ -32,20 +33,20 @@ namespace NoImNotAHumanAccess.World
 
         /// <summary>
         /// The localized name for <paramref name="consumable"/> (an <c>EConsumable</c> int), or
-        /// <paramref name="englishFallback"/> when it can't be resolved. The returned name is whatever the game ships
+        /// "???" when it can't be resolved. The returned name is whatever the game ships
         /// (typically singular); callers prepend the count themselves.
         /// </summary>
-        public static string Localized(int consumable, string englishFallback)
+        public static string Localized(int consumable)
         {
             try
             {
                 string? localized = TryResolve(consumable);
-                return string.IsNullOrWhiteSpace(localized) ? englishFallback : localized!.Trim();
+                return string.IsNullOrWhiteSpace(localized) ? Loc.Unknown : localized!.Trim();
             }
             catch (Exception e)
             {
                 MelonLogger.Warning($"[ConsumableNames] Localized({consumable}) threw: {e.Message}");
-                return englishFallback;
+                return Loc.Unknown;
             }
         }
 

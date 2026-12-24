@@ -218,11 +218,6 @@ namespace NoImNotAHumanAccess
             (_speech as IDisposable)?.Dispose();
         }
 
-        public override void OnLateInitializeMelon()
-        {
-            Speak("I'm a Blind Human accessibility mod loaded.");
-        }
-
         public override void OnUpdate()
         {
             _menuNarrator?.Tick();
@@ -437,17 +432,6 @@ namespace NoImNotAHumanAccess
                 else
                     _statusNarrator?.Announce();
             }
-        }
-
-        private void Speak(string text)
-        {
-            if (_speech == null)
-            {
-                LoggerInstance.Warning($"No speech channel; would have said: {text}");
-                return;
-            }
-            LoggerInstance.Msg($"Speak: {text}");
-            _speech.Speak(text);
         }
     }
 }

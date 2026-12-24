@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using System.Collections.Generic;
 using MelonLoader;
@@ -58,7 +59,7 @@ namespace NoImNotAHumanAccess.World
                 List<IntPtr> buttons = ActiveButtonsLeftToRight(out IntPtr camera);
                 if (buttons.Count == 0)
                 {
-                    _speech.Speak("No objects to select here.", interrupt: true);
+                    _speech.Speak("0/0", interrupt: true);
                     _selected = IntPtr.Zero;
                     return;
                 }
@@ -69,7 +70,8 @@ namespace NoImNotAHumanAccess.World
                 _selected = btn;
 
                 string? goName = Il2CppRaw.GetUnityObjectName(Il2CppRaw.GetComponentGameObject(btn));
-                string name = Humanize(string.IsNullOrWhiteSpace(goName) ? Il2CppRaw.GetUnityObjectName(btn) : goName);
+                string? rawName = string.IsNullOrWhiteSpace(goName) ? Il2CppRaw.GetUnityObjectName(btn) : goName;
+                string name = Humanize(rawName); // log only
                 Vector3 world = Il2CppRaw.GetComponentWorldPosition(btn);
                 Vector3 screen = camera != IntPtr.Zero ? Il2CppRaw.WorldToScreenPoint(camera, world) : Vector3.zero;
 
@@ -80,7 +82,7 @@ namespace NoImNotAHumanAccess.World
                 // blank" bug). Speaking from _selected makes the readout match exactly what Activate will click.
                 _roomView.SuppressHoverBriefly();
                 bool warped = Il2CppRaw.WarpMouse(new Vector2(screen.x, screen.y));
-                _speech.Speak(name, interrupt: true);
+                _speech.Speak(ObjectNames.For(rawName), interrupt: true);
 
                 MelonLogger.Msg($"[TwoDProbe] step {idx + 1}/{buttons.Count} '{name}' " +
                                 $"screen=({screen.x:F0},{screen.y:F0}) warped={warped}.");
@@ -102,11 +104,7 @@ namespace NoImNotAHumanAccess.World
             try
             {
                 EnsureResolved();
-                if (_selected == IntPtr.Zero)
-                {
-                    _speech.Speak("Nothing selected. Use the up and down arrows to choose an object first.", interrupt: true);
-                    return;
-                }
+                if (_selected == IntPtr.Zero) return;
                 if (_click == IntPtr.Zero)
                 {
                     MelonLogger.Warning("[TwoDProbe] Activate: UIButton.Click unresolved; cannot open the object.");
@@ -117,7 +115,6 @@ namespace NoImNotAHumanAccess.World
                 List<IntPtr> buttons = ActiveButtonsLeftToRight(out _);
                 if (!buttons.Contains(_selected))
                 {
-                    _speech.Speak("That object is no longer available.", interrupt: true);
                     _selected = IntPtr.Zero;
                     return;
                 }
@@ -279,7 +276,7 @@ namespace NoImNotAHumanAccess.World
                                     $"screen=({screen.x:F0},{screen.y:F0})");
                     shown++;
                 }
-                _speech.Speak($"Two D probe: {shown} active objects in this photo. See log.", interrupt: true);
+                MelonLogger.Msg($"[TwoDProbe] {shown} active objects in this photo.");
             }
             catch (Exception e)
             {

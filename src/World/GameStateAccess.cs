@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -52,7 +53,7 @@ namespace NoImNotAHumanAccess.World
         public bool IsReady => _dayNight != IntPtr.Zero;
 
         /// <summary>
-        /// Compose the spoken status string, e.g. "Day 3, night, 2 of 5 energy. Consumables: 8 beer, 1 kombucha."
+        /// Compose the spoken status string, e.g. "Day 3, night, Energy 2/5. 8 Beer, 1 Kombucha."
         /// Returns null if state can't be read (caller speaks a fallback). Resolves controllers on first call.
         /// </summary>
         public string? Describe()
@@ -71,7 +72,7 @@ namespace NoImNotAHumanAccess.World
 
                 if (day >= 0)
                 {
-                    sb.Append($"Day {day}");
+                    sb.Append($"{Loc.Game("calendar_day_13")} {day}");
                     // Append the calendar's holiday name for today, when it resolves (e.g. "Day 1, Halloween").
                     string? holiday = DescribeHoliday(day);
                     if (!string.IsNullOrWhiteSpace(holiday))
@@ -80,12 +81,12 @@ namespace NoImNotAHumanAccess.World
                 if (tod >= 0)
                 {
                     if (sb.Length > 0) sb.Append(", ");
-                    sb.Append(tod == 1 ? "night" : "day");
+                    sb.Append(Loc.Mod(tod == 1 ? "night" : "daytime"));
                 }
                 if (actions >= 0 && maxActions >= 0)
                 {
                     if (sb.Length > 0) sb.Append(", ");
-                    sb.Append($"{actions} of {maxActions} energy");
+                    sb.Append($"{Loc.Mod("energy")} {actions}/{maxActions}");
                 }
 
                 string consumables = DescribeConsumables();
@@ -104,35 +105,25 @@ namespace NoImNotAHumanAccess.World
             }
         }
 
-        /// <summary>Name the non-zero consumable counts, e.g. "Consumables: 8 beer, 1 kombucha." Empty string when the
+        /// <summary>Name the non-zero consumable counts, e.g. "8 Beer, 1 Kombucha." Empty string when the
         /// controller isn't resolved or the player has none.</summary>
         private string DescribeConsumables()
         {
             if (_consumables == IntPtr.Zero || _countMethod == IntPtr.Zero) return string.Empty;
             var held = new List<string>();
-            foreach (var (value, singular, plural) in Consumables)
+            foreach (int value in Consumables)
             {
                 int count = Il2CppRaw.InvokeInt32MethodWithEnum(_consumables, _countMethod, value, fallback: 0);
                 if (count <= 0) continue;
-                // Prefer the game's LOCALIZED name; fall back to the English singular/plural when it can't be read. The
-                // localized name has no separate plural form, so we don't pluralize it (e.g. "8 beer") — correct-enough
-                // across languages, where English plural rules wouldn't apply anyway.
-                string english = count == 1 ? singular : plural;
-                string name = ConsumableNames.Localized(value, english);
+                string name = ConsumableNames.Localized(value);
                 held.Add($"{count} {name}");
             }
-            return held.Count == 0 ? string.Empty : "Consumables: " + string.Join(", ", held) + ".";
+            return held.Count == 0 ? string.Empty : string.Join(", ", held) + ".";
         }
 
         // EConsumable values worth reporting (enum order from the decompile). Cockroach=100 is an oddity; omit unless
-        // it proves real. Explicit plural per item so irregulars ("summons", "cat food") read naturally.
-        private static readonly (int value, string singular, string plural)[] Consumables =
-        {
-            (0, "beer", "beers"), (1, "cigarette", "cigarettes"), (2, "coffee", "coffees"),
-            (3, "energy drink", "energy drinks"), (4, "pill", "pills"), (5, "mushroom", "mushrooms"),
-            (6, "cat food", "cat food"), (7, "summons", "summons"), (8, "kombucha", "kombuchas"),
-            (9, "photo", "photos"), (10, "moonshine", "moonshine"),
-        };
+        // it proves real.
+        private static readonly int[] Consumables = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 
         /// <summary>Resolve the calendar's holiday name for the current day to spoken text, or null if it can't be read
         /// (the status then just says "Day N"). The CalendarInteractable keeps its _holidayName LocalizeStringEvent set

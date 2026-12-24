@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using MelonLoader;
 using NoImNotAHumanAccess.Interop;
@@ -39,9 +40,8 @@ namespace NoImNotAHumanAccess.Menus
                 string? dropdownValue = TryReadDropdownCaption(go);
                 if (dropdownValue != null)
                 {
-                    string ddName = Humanize(go.name);
-                    if (LabelIsRedundant(ddName, dropdownValue)) return $"{dropdownValue}, dropdown";
-                    return $"{ddName}, dropdown, {dropdownValue}";
+                    string ddName = DropdownName(go.name);
+                    return ddName.Length == 0 ? dropdownValue : $"{ddName}, {dropdownValue}";
                 }
 
                 // Real slider (volume). The name + value live on the SoundSettingsVolumeSlider component as
@@ -53,15 +53,15 @@ namespace NoImNotAHumanAccess.Menus
                     // Two slider families: SoundSettingsVolumeSlider (has a localized _groupNameText) and
                     // FakeSlider (sensitivity sliders — value only, name comes from the row). Both expose a
                     // _valueText for the display value.
-                    string sName = ReadVolumeGroupName(go) ?? ReadSliderRowLabel(go) ?? Humanize(go.name);
+                    string? sName = ReadVolumeGroupName(go) ?? ReadSliderRowLabel(go);
                     string sValue = ReadVolumeValueText(go) ?? ReadFakeSliderValueText(go) ?? FormatSlider(slider);
-                    return $"{sName}, slider, {sValue}";
+                    return string.IsNullOrEmpty(sName) ? sValue : $"{sName}, {sValue}";
                 }
 
                 // Real toggle (e.g. vsync, typewriter). "<label>, on/off" — role implied by on/off.
                 var toggle = go.GetComponentInChildren<Toggle>(true);
                 if (toggle != null)
-                    return $"{ReadLabel(go)}, {(toggle.isOn ? "on" : "off")}";
+                    return $"{ReadLabel(go)}, {OnOff(toggle.isOn)}";
 
                 // Plain button / unknown selectable: just the label. (A dialogue-choice style word — energy/gun/
                 // give-item — was prototyped here but parked: the choice TEXT usually already conveys it, so it
@@ -73,7 +73,7 @@ namespace NoImNotAHumanAccess.Menus
             catch (Exception e)
             {
                 MelonLogger.Warning($"[ControlDescriber] Describe: {e.Message}");
-                return Clean(go.name);
+                return string.Empty;
             }
         }
 
@@ -92,25 +92,22 @@ namespace NoImNotAHumanAccess.Menus
                 if (slider != null) return ReadVolumeValueText(go) ?? ReadFakeSliderValueText(go) ?? FormatSlider(slider);
 
                 var toggle = go.GetComponentInChildren<Toggle>(true);
-                if (toggle != null) return toggle.isOn ? "on" : "off";
+                if (toggle != null) return OnOff(toggle.isOn);
             }
             catch { /* fall through */ }
             return string.Empty;
         }
 
-        /// <summary>True if the label adds nothing over the value (e.g. both "English"), case-insensitive.</summary>
-        private static bool LabelIsRedundant(string label, string value) =>
-            string.Equals(label?.Trim(), value?.Trim(), StringComparison.OrdinalIgnoreCase);
+        private static string OnOff(bool on) => Loc.Game(on ? "common_yes" : "common_no");
 
-        /// <summary>Trim a trailing word like "slider" off a label so we don't say "Volume slider, slider".</summary>
-        private static string StripTrailing(string label, string word)
+        /// <summary>The settings dropdowns carry no name on screen that we can read, only the GameObject name.</summary>
+        private static string DropdownName(string objectName) => objectName switch
         {
-            if (string.IsNullOrEmpty(label)) return label;
-            string trimmed = label.TrimEnd();
-            if (trimmed.EndsWith(word, StringComparison.OrdinalIgnoreCase))
-                trimmed = trimmed.Substring(0, trimmed.Length - word.Length).TrimEnd();
-            return string.IsNullOrEmpty(trimmed) ? label : trimmed;
-        }
+            "Languages" => Loc.Game("Pause_Language"),
+            "Fullscreen" => Loc.Game("Settings_Screen"),
+            "Resolutions" => Loc.Mod("resolution"),
+            _ => string.Empty,
+        };
 
         private static string FormatSlider(Slider s)
         {
@@ -120,7 +117,7 @@ namespace NoImNotAHumanAccess.Menus
                 if (Math.Abs(max - min) < 0.0001f) return v.ToString("0.##");
                 // Normalised 0..1 (or 0..100) volume-style sliders read best as a percent.
                 float pct = (v - min) / (max - min) * 100f;
-                return $"{Math.Round(pct)} percent";
+                return $"{Math.Round(pct)}%";
             }
             catch { return string.Empty; }
         }
@@ -250,10 +247,10 @@ namespace NoImNotAHumanAccess.Menus
             }
         }
 
-        /// <summary>" N of M" suffix for the position within a group, or empty for a non-group control. Leading
+        /// <summary>"N/M" suffix for the position within a group, or empty for a non-group control. Leading
         /// space included so callers can append directly.</summary>
         public static string DescribePosition(in GroupContext ctx) =>
-            ctx.HasGroup ? $", {ctx.Index} of {ctx.Total}" : string.Empty;
+            ctx.HasGroup ? $", {ctx.Index}/{ctx.Total}" : string.Empty;
 
         /// <summary>
         /// A spoken category/header name for a group container, or empty if none is found. Heuristic: the first
@@ -344,7 +341,7 @@ namespace NoImNotAHumanAccess.Menus
 
         /// <summary>
         /// If <paramref name="go"/> is a phone dial-pad button (<c>PhoneButtonView</c>), return its spoken key label
-        /// ("1".."9", "0", "star", "hash", "call", "clear") read from the button's own <c>EPhoneKey</c>. Returns null
+        /// (the digit, "*", "#", or the translated "call" / "clear") read from the button's own <c>EPhoneKey</c>. Returns null
         /// when it isn't a phone button. The GameObject name is an internal id and is off-by-one vs the printed digit,
         /// so we deliberately read the enum, not the name.
         /// </summary>
@@ -375,10 +372,10 @@ namespace NoImNotAHumanAccess.Menus
         private static string? PhoneKeyLabel(int key) => key switch
         {
             >= 0 and <= 9 => key.ToString(),
-            10 => "star",
-            11 => "hash",
-            12 => "call",
-            13 => "clear",
+            10 => "*",
+            11 => "#",
+            12 => Loc.Mod("call"),
+            13 => Loc.Mod("clear"),
             _ => null,
         };
 
@@ -401,8 +398,8 @@ namespace NoImNotAHumanAccess.Menus
         /// <summary>Read the first TMP_Text label in the subtree via raw IL2CPP. Falls back to GameObject name.</summary>
         public static string ReadLabel(GameObject go)
         {
-            // The main menu's update-notes button is an icon: its only text is a literal "!".
-            if (go.name == "WhatsNew") return "What's new";
+            // The main menu's update-notes button is an icon: its only text is a literal "!". Use the notes' own title.
+            if (go.name == "WhatsNew") return Clean(Loc.GameFirstLine("update_popup"));
 
             EnsureTmpResolved();
             try
@@ -412,8 +409,13 @@ namespace NoImNotAHumanAccess.Menus
                 if (!string.IsNullOrWhiteSpace(text)) return Clean(text!);
             }
             catch (Exception e) { MelonLogger.Warning($"[ControlDescriber] ReadLabel: {e.Message}"); }
-            return Clean(go.name);
+            // No text on it. GameObject names are internal English, so only speak the ones that are proper names.
+            return CompanyNames.Contains(go.name) ? go.name : string.Empty;
         }
+
+        // Icon-only links to these companies/people on the main menu.
+        private static readonly System.Collections.Generic.HashSet<string> CompanyNames = new()
+            { "CR", "Trioskaz", "LITR", "Romkoz", "mspecter", "Mnim", "TheSecondLeft" };
 
         /// <summary>
         /// If the control is/has a TMP_Dropdown, read its current caption text (the selected option). Returns
@@ -589,23 +591,6 @@ namespace NoImNotAHumanAccess.Menus
         /// Turn a GameObject name into a spoken setting name: split CamelCase, strip a trailing "Slider",
         /// singularize a trailing plural "s" on the whole token (Languages -> Language).
         /// </summary>
-        private static string Humanize(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return name;
-            var sb = new System.Text.StringBuilder(name.Length + 4);
-            for (int i = 0; i < name.Length; i++)
-            {
-                char c = name[i];
-                if (i > 0 && char.IsUpper(c) && !char.IsUpper(name[i - 1])) sb.Append(' ');
-                sb.Append(c);
-            }
-            string s = sb.ToString().Trim();
-            s = StripTrailing(s, "slider");
-            if (s.Length > 1 && s.EndsWith("s", StringComparison.Ordinal) && !s.EndsWith("ss", StringComparison.Ordinal))
-                s = s.Substring(0, s.Length - 1); // Languages -> Language
-            return s.Trim();
-        }
-
         public static string Clean(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return string.Empty;

@@ -52,7 +52,7 @@ namespace NoImNotAHumanAccess.World
                 if (labels.Length > 0)
                 {
                     if (sb.Length > 0) sb.Append(' ');
-                    sb.Append("Options: ").Append(string.Join(", ", labels)).Append('.');
+                    sb.Append(string.Join(", ", labels)).Append('.');
                 }
 
                 if (sb.Length == 0) return;

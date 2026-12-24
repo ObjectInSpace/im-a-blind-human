@@ -20,7 +20,7 @@ Blind and low-vision players can play with NVDA, JAWS, or Windows Narrator runni
 3. Extract the zip into your game folder (`...\steamapps\common\No, I'm not a Human\`), keeping the folder structure. This places:
    - `Mods\NoImNotAHumanAccess.dll` and `Mods\Prism.Net.dll`
    - `prism.dll` in the **game root** (next to `NoImNotAHuman.exe`)
-4. Launch the game. You should hear *"I'm a Blind Human accessibility mod loaded."*
+4. Launch the game. The main menu should start talking once it appears.
 
 > **`prism.dll` must sit in the game root next to the exe.** Without it there is no speech, and MelonLoader's log says so.
 
@@ -54,7 +54,7 @@ Text is captured by hooking the game's own systems with Harmony:
 - **Menus** are narrated by tracking uGUI focus and speaking the focused control's label and state.
 - **World interactions** (room photo, fridge, radio, phone, inspection signs, corpses, HUD/status) each have a dedicated narrator that reads the relevant localized game strings.
 
-Mod-authored strings pass through a small localization table; the game's own content is passed through verbatim in whatever language the game is set to.
+Everything spoken follows the language selected in the game. The mod uses the game's own translated text wherever there is some. The few words the game has no text for (inspection signs, furniture in 2D scenes, a handful of labels) live in `lang/*.txt`, one file per language the game offers; corrections from native speakers are welcome.
 
 ## Building from source
 

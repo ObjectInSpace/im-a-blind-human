@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using MelonLoader;
 using NoImNotAHumanAccess.Interop;
@@ -157,20 +158,17 @@ namespace NoImNotAHumanAccess.World
                     string? number = Il2CppRaw.ReadTmpFieldText(pin, _pinViewClass, "_numberText");
                     if (string.IsNullOrWhiteSpace(number)) continue; // no number on this card → skip
 
-                    int sub = _getPinSubscriber != IntPtr.Zero
-                        ? Il2CppRaw.InvokeInt32Getter(pin, _getPinSubscriber, 0)
-                        : 0;
-                    lines.Add($"{ContactName(pin, sub)}, {SpellNumber(number!)}.");
+                    lines.Add($"{ContactName(pin)}, {SpellNumber(number!)}.");
                 }
 
                 if (lines.Count == 0)
                 {
-                    _speech.Speak("No phone numbers yet.", interrupt: true);
+                    _speech.Speak($"{Loc.Game("Object_PhoneNumbers")}: 0", interrupt: true);
                     MelonLogger.Msg("[PhoneMenu] ReadContacts: no active pins with numbers.");
                     return;
                 }
 
-                _speech.Speak("Phone numbers. " + string.Join(" ", lines), interrupt: true);
+                _speech.Speak(Loc.Game("Object_PhoneNumbers") + ". " + string.Join(" ", lines), interrupt: true);
                 MelonLogger.Msg($"[PhoneMenu] ReadContacts: spoke {lines.Count} contact(s).");
             }
             catch (Exception e)
@@ -194,9 +192,8 @@ namespace NoImNotAHumanAccess.World
         }
 
         /// <summary>Spoken contact name for a pin: prefer the game's LOCALIZED name (the pin's <c>_nameText</c>
-        /// LocalizeStringEvent) so it follows the player's language; fall back to the English <see cref="SubscriberName"/>
-        /// table when it can't be resolved.</summary>
-        private string ContactName(IntPtr pin, int subscriber)
+        /// LocalizeStringEvent) so it follows the player's language, else "???".</summary>
+        private string ContactName(IntPtr pin)
         {
             try
             {
@@ -216,31 +213,8 @@ namespace NoImNotAHumanAccess.World
             {
                 MelonLogger.Warning($"[PhoneMenu] ContactName threw: {e.Message}");
             }
-            return SubscriberName(subscriber);
+            return Loc.Unknown;
         }
-
-        /// <summary>Spoken name for an <c>EPhoneSubscriber</c> value (enum order from the decompile). The English
-        /// FALLBACK for <see cref="ContactName"/> when the localized name can't be read. Falls back to a generic label
-        /// so a contact is never silent if the game adds a subscriber we haven't named.</summary>
-        private static string SubscriberName(int subscriber) => subscriber switch
-        {
-            1 => "Forrest",
-            2 => "FEMA",
-            3 => "Neighbour",
-            4 => "Psychics",
-            5 => "Aura cam",
-            6 => "Extrasens",
-            7 => "Best son family",
-            8 => "Mother's husband",
-            9 => "Alkonost's husband",
-            10 => "Daughter",
-            11 => "Phone roulette",
-            12 => "Anger's wife",
-            13 => "FEMA recruiter",
-            14 => "Foreign embassy",
-            15 => "Daughter's friend",
-            _ => "Contact",
-        };
 
         private IntPtr ResolveView() =>
             _viewClass == IntPtr.Zero ? IntPtr.Zero : Il2CppRaw.FindObjectIncludingInactive(_viewClass);

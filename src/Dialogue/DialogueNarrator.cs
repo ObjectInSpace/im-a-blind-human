@@ -131,11 +131,7 @@ namespace NoImNotAHumanAccess.Dialogue
         {
             try
             {
-                if (string.IsNullOrEmpty(_lastSpoken))
-                {
-                    _speech.Speak("No line to repeat.", interrupt: true);
-                    return;
-                }
+                if (string.IsNullOrEmpty(_lastSpoken)) return;
                 _speech.Speak(_lastSpoken, interrupt: true);
             }
             catch (Exception e)

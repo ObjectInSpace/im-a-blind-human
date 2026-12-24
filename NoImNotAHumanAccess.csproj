@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <Compile Include="src\**\*.cs" />
+    <!-- Text the mod speaks that the game has no translation for, one file per language. -->
+    <EmbeddedResource Include="lang\*.txt" LogicalName="lang.%(Filename).txt" WithCulture="false" />
   </ItemGroup>
 
   <!-- Path to the game's MelonLoader install. Override on the command line if your install differs. -->

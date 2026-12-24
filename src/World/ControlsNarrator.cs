@@ -117,15 +117,14 @@ namespace NoImNotAHumanAccess.World
 
         /// <summary>
         /// On-demand readout (repeat key). Re-reads and speaks the live control row for the current context,
-        /// interrupting so the player gets an immediate answer. Speaks a short "no controls" note if the row is empty
-        /// rather than staying silent, so the key always gives feedback.
+        /// interrupting so the player gets an immediate answer. Silent if the row is empty.
         /// </summary>
         public void Repeat()
         {
             try
             {
                 string row = ReadCurrentRow();
-                _speech.Speak(row.Length > 0 ? row : "No controls available.", interrupt: true);
+                if (row.Length > 0) _speech.Speak(row, interrupt: true);
             }
             catch (Exception e)
             {

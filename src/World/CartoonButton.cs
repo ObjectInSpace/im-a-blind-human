@@ -52,7 +52,6 @@ namespace NoImNotAHumanAccess.World
                 if (btn == IntPtr.Zero) return;
 
                 IntPtr ped = Il2CppRaw.NewPointerEventData(); // may be zero; handler likely tolerates null
-                _speech.Speak("Playing cartoon.", interrupt: true);
                 bool ok = Il2CppRaw.InvokeVoidWithObject(btn, _onPointerClick, ped);
                 MelonLogger.Msg($"[CartoonButton] OnPointerClick invoked (ped={ped != IntPtr.Zero} threw={!ok}).");
             }

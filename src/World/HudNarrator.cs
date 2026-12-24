@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using MelonLoader;
 using NoImNotAHumanAccess.Menus;
@@ -94,9 +95,9 @@ namespace NoImNotAHumanAccess.World
         /// </summary>
         private static string EnergyCostSuffix(int icon) => icon switch
         {
-            1 => "1 energy",     // Energy
-            2 => "2 energy",     // EnergyX2
-            3 => "all energy",   // AllEnergy
+            1 => $"{Loc.Mod("energy")} 1",
+            2 => $"{Loc.Mod("energy")} 2",
+            3 => $"{Loc.Mod("energy")} 100%",
             _ => string.Empty,   // None / Save / unknown
         };
 

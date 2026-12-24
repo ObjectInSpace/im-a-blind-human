@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
@@ -72,8 +73,6 @@ namespace NoImNotAHumanAccess.World
         private IntPtr _getDistanceMultiplier, _getMinMoveDuration, _getMaxMoveDuration;
         private bool _eyeDataResolved;
 
-        // Round-robin cursor per (sign, variant) pool, so repeated reveals of the same image cycle the pool's entries.
-        private readonly Dictionary<string, int> _poolCursor = new();
 
         // Pending description waiting to be prepended to the next dialogue line (empty = none); the time after which we
         // flush it standalone if no line consumed it.
@@ -146,7 +145,7 @@ namespace NoImNotAHumanAccess.World
                             // real miss only when a signed sign falls through to the neutral prompt; an eye with no
                             // catalog entry is logged as "clear" (a tolerated gap, not a hard miss) rather than MISS.
                             string desc = BaseDescription(c, sign, imp);
-                            bool neutral = IsNeutralPrompt(sign, desc);
+                            bool neutral = desc.Length == 0;
                             bool clearByDesign = sign == SignEye && neutral; // eye with no entry: tolerated, not a hard miss
                             bool hit = !neutral;
                             total++;
@@ -163,7 +162,6 @@ namespace NoImNotAHumanAccess.World
                 }
                 MelonLogger.Msg($"[SignDump] END — {total} signed (sign,side) checked, {misses} fall through to the neutral " +
                                 "prompt (real gaps). 'clear' rows = all-clear eyes (no entry by design), not misses.");
-                _speech.Speak($"Sign dump complete. {misses} misses. See log.", interrupt: true);
             }
             catch (Exception e)
             {
@@ -214,11 +212,10 @@ namespace NoImNotAHumanAccess.World
         /// than read general status.</summary>
         public bool InConversation => DialogActive();
 
-        /// <summary>Speak the most recent test description again (F9), or "Untested." if none this conversation.</summary>
+        /// <summary>Speak the most recent test description again (F9), or nothing if none this conversation.</summary>
         public void RepeatLastTest()
         {
-            string text = string.IsNullOrEmpty(LastTestDescription) ? "Untested." : LastTestDescription!;
-            _speech.Speak(text, interrupt: true);
+            if (!string.IsNullOrEmpty(LastTestDescription)) _speech.Speak(LastTestDescription!, interrupt: true);
         }
 
         /// <summary>
@@ -304,7 +301,7 @@ namespace NoImNotAHumanAccess.World
         {
             string? signature = ShownSignSpriteSignature(characterPtr, sign, isImposter);
             if (SignDescriptionCatalog.TryGet(sign, isImposter, signature, out string catalogDescription))
-                return catalogDescription;
+                return Loc.Sign(catalogDescription);
 
             // EYE lookup by the WHITE sprite alone. The game pairs a white + a pupil independently, so the whole-
             // composite catalog can't enumerate every pairing — but the eye's static appearance (its sclera colour:
@@ -323,7 +320,7 @@ namespace NoImNotAHumanAccess.World
                 string trait = TraitFromSpriteName(sign, signature);
                 if (trait.Length > 0) return trait;
             }
-            return NextPrompt(sign, isImposter);
+            return string.Empty;
         }
 
         /// <summary>Look up the sclera-appearance description for an eye by its WHITE sprite alone (the signature is
@@ -335,7 +332,7 @@ namespace NoImNotAHumanAccess.World
             string? white = null;
             foreach (string p in signature.Split('|'))
                 if (p.IndexOf("pupil", StringComparison.OrdinalIgnoreCase) < 0) { white = p; break; }
-            return SignDescriptionCatalog.TryGetEyeComponent("0w", white, out string wd) ? wd : string.Empty;
+            return SignDescriptionCatalog.TryGetEyeComponent("0w", white, out string wd) ? Loc.Sign(wd) : string.Empty;
         }
 
         /// <summary>The catalog signature of the exact image shown. Eye images are a white/iris two-sprite composite;
@@ -461,7 +458,7 @@ namespace NoImNotAHumanAccess.World
                 float maxDur = Il2CppRaw.InvokeFloatGetter(eye, _getMaxMoveDuration);
                 float avgDur = (minDur + maxDur) * 0.5f;
                 bool rapid = avgDur > 0f && avgDur <= RapidEyeMaxAvgDuration;
-                return rapid ? "The eyes are darting rapidly." : string.Empty;
+                return rapid ? Loc.Mod("eyes_darting") + "." : string.Empty;
             }
             catch (Exception e)
             {
@@ -480,30 +477,6 @@ namespace NoImNotAHumanAccess.World
             _getDistanceMultiplier = Il2CppRaw.GetMethod(_eyeDataClass, "get_DistanceMultiplier", 0);
             _getMinMoveDuration = Il2CppRaw.GetMethod(_eyeDataClass, "get_MinMoveDuration", 0);
             _getMaxMoveDuration = Il2CppRaw.GetMethod(_eyeDataClass, "get_MaxMoveDuration", 0);
-        }
-
-        /// <summary>True if <paramref name="description"/> is one of this sign's NEUTRAL fallback prompts (the
-        /// "Examine their …" placeholders), i.e. the resolution produced no real trait. Used by the diagnostic dump to
-        /// classify a row as a real miss vs a described/all-clear sign. An empty description also counts as neutral.</summary>
-        private static bool IsNeutralPrompt(int sign, string description)
-        {
-            if (string.IsNullOrEmpty(description)) return true;
-            foreach (string prompt in DescriptionPool(sign, false))
-                if (string.Equals(prompt, description, StringComparison.Ordinal)) return true;
-            return false;
-        }
-
-        /// <summary>Pick the next neutral prompt from the round-robin pool for this (sign, variant), advancing the cursor.</summary>
-        private string NextPrompt(int sign, bool isImposter)
-        {
-            string[] pool = DescriptionPool(sign, isImposter);
-            if (pool.Length == 0) return string.Empty;
-
-            string key = $"{sign}|{(isImposter ? 1 : 0)}";
-            int i = _poolCursor.TryGetValue(key, out int cur) ? cur : 0;
-            string chosen = pool[i % pool.Length];
-            _poolCursor[key] = (i + 1) % pool.Length;
-            return chosen;
         }
 
         /// <summary>
@@ -552,59 +525,24 @@ namespace NoImNotAHumanAccess.World
         {
             if (string.IsNullOrEmpty(spriteName)) return string.Empty;
             string n = spriteName!.ToLowerInvariant();
+            var keys = new List<string>();
 
             if (sign == SignArmpit)
             {
-                bool hairy = n.Contains("hairy");
-                bool clean = n.Contains("clean") || n.Contains("clear");
-                string baseDesc = hairy ? "Their armpit is hairy and unkempt."
-                                : clean ? "Their armpit is smooth and clean."
-                                : string.Empty;
-                string extra = n.Contains("fungal") ? " The skin is mottled with a fungal rash."
-                             : n.Contains("redness") ? " The skin looks red and irritated."
-                             : n.Contains("iodine")  ? " It's stained dark with iodine."
-                             : string.Empty;
-                if (baseDesc.Length == 0 && extra.Length == 0) return string.Empty;
-                return (baseDesc + extra).Trim();
+                if (n.Contains("hairy")) keys.Add("armpit_hairy");
+                else if (n.Contains("clean") || n.Contains("clear")) keys.Add("armpit_smooth");
+                if (n.Contains("fungal")) keys.Add("skin_fungus");
+                else if (n.Contains("redness")) keys.Add("armpit_red");
+                else if (n.Contains("iodine")) keys.Add("armpit_dark");
             }
-
-            if (sign == SignEar)
+            else if (sign == SignEar)
             {
-                if (n.Contains("cockroach")) return "A cockroach is crawling inside their ear.";
-                if (n.Contains("injury"))    return "Their ear is injured and raw.";
-                if (n.Contains("burnt"))     return "Their ear is charred and burnt.";
                 // Other ear sprites (plain numbered / catlady / default) carry no clear trait in the name.
-                return string.Empty;
+                if (n.Contains("cockroach")) keys.Add("ear_insect");
+                else if (n.Contains("injury")) keys.Add("ear_injury");
+                else if (n.Contains("burnt")) keys.Add("ear_burned");
             }
-
-            return string.Empty;
+            return Loc.Sentences(keys.ConvertAll(Loc.Mod));
         }
-
-        /// <summary>
-        /// The NEUTRAL fallback prompt pool for one (sign kind, variant): it names the body part being examined without
-        /// healthy/abnormal wording, so nothing leaks or misleads. Used for teeth/eyes/hands/aura-photo (whose sprite
-        /// names carry no trait) always, and for armpit/ear when the sprite-name trait read misses. Both variants share
-        /// the prompt on purpose — the prompt itself must not be a tell.
-        /// </summary>
-        private static string[] DescriptionPool(int sign, bool isImposter) => sign switch
-        {
-            SignTeeth     => TeethPrompts,
-            SignEye       => EyePrompts,
-            SignHands     => HandsPrompts,
-            SignAuraPhoto => AuraPhotoPrompts,
-            SignArmpit    => ArmpitPrompts,
-            SignEar       => EarPrompts,
-            _             => Array.Empty<string>(),
-        };
-
-        // Neutral, non-leaking prompts. They tell the player WHAT they're looking at — the trait to judge — without
-        // stating whether it's normal or abnormal. Teeth/eyes/hands/aura-photo have no name-derived trait, so these
-        // stand; armpit/ear use them only when the sprite-name read misses.
-        private static readonly string[] TeethPrompts     = { "Examine their teeth and gums." };
-        private static readonly string[] EyePrompts       = { "Examine their eyes." };
-        private static readonly string[] HandsPrompts     = { "Examine their hands." };
-        private static readonly string[] AuraPhotoPrompts = { "Examine the aura photo." };
-        private static readonly string[] ArmpitPrompts    = { "Examine their armpit." };
-        private static readonly string[] EarPrompts       = { "Examine their ear." };
     }
 }

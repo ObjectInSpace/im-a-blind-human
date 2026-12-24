@@ -18,9 +18,8 @@ namespace NoImNotAHumanAccess.World
     /// </summary>
     public sealed class UpdatePopupNarrator
     {
-        // The localized text can load a moment after the popup opens; after this long, speak the close hint regardless.
+        // The localized text can load a moment after the popup opens; after this long, stop waiting for it.
         private const float TextWaitSeconds = 2f;
-        private const string CloseHint = "Press Escape to close.";
 
         private readonly ISpeechOutput _speech;
 
@@ -57,7 +56,7 @@ namespace NoImNotAHumanAccess.World
                 if (text.Length == 0 && Time.realtimeSinceStartup - _openedAt < TextWaitSeconds) return true;
 
                 _spoken = true;
-                _text = text.Length > 0 ? $"{text} {CloseHint}" : $"What's new. {CloseHint}";
+                _text = text;
                 MelonLogger.Msg($"[UpdatePopupNarrator] popup open; read {text.Length} characters of notes.");
                 Repeat();
             }

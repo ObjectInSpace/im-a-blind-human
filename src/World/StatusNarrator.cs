@@ -42,9 +42,9 @@ namespace NoImNotAHumanAccess.World
                         (not null, not null) => $"{status} {corpses}",
                         (not null, null) => status!,
                         (null, not null) => corpses!,
-                        _ => "Status not available right now.",
+                        _ => string.Empty,
                     };
-                _speech.Speak(text, interrupt: true);
+                if (text.Length > 0) _speech.Speak(text, interrupt: true);
             }
             catch (Exception e)
             {

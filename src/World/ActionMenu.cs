@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using System.Collections.Generic;
 using Il2CppInterop.Runtime;
@@ -100,6 +101,7 @@ namespace NoImNotAHumanAccess.World
 
         // Current selection, keyed by the view pointer so it survives list rebuilds (positions/availability shift).
         private IntPtr _selected;
+        private string _selectedName = string.Empty; // its spoken (translated) name
         // Whether the current selection is an AInteractableObject (radio/phone/cat/…) vs a door/window view — they
         // engage differently (see Entry.IsInteractable), so GoToSelected branches on this.
         private bool _selectedIsInteractable;
@@ -159,7 +161,7 @@ namespace NoImNotAHumanAccess.World
                 List<Entry> entries = BuildEntries();
                 if (entries.Count == 0)
                 {
-                    _speech.Speak("No interactions available.", interrupt: true);
+                    _speech.Speak("0/0", interrupt: true);
                     _selected = IntPtr.Zero;
                     return;
                 }
@@ -170,7 +172,8 @@ namespace NoImNotAHumanAccess.World
                 _selectedIsInteractable = sel.IsInteractable;
                 _selectedIsTrigger = sel.IsTrigger;
                 _selectedNote = sel.Note;
-                _speech.Speak($"{sel.Name}, {idx + 1} of {entries.Count}.", interrupt: true);
+                _selectedName = sel.Name;
+                _speech.Speak($"{sel.Name}, {idx + 1}/{entries.Count}.", interrupt: true);
                 MelonLogger.Msg($"[ActionMenu] selected {idx + 1}/{entries.Count}: '{sel.Name}' ({sel.Bearing}). Press the go key to walk there.");
             }
             catch (Exception e)
@@ -198,11 +201,7 @@ namespace NoImNotAHumanAccess.World
             try
             {
                 EnsureResolved();
-                if (_selected == IntPtr.Zero)
-                {
-                    _speech.Speak("Nothing selected. Use the up and down arrows to choose something first.", interrupt: true);
-                    return;
-                }
+                if (_selected == IntPtr.Zero) return;
 
                 // A note has nothing to walk to or press — the game shows it as text on the wall — so just read it.
                 if (_selectedNote != null)
@@ -221,7 +220,6 @@ namespace NoImNotAHumanAccess.World
                 {
                     MelonLogger.Msg("[ActionMenu] selected object no longer alive on activate — cleared; asking to reselect.");
                     _selected = IntPtr.Zero;
-                    _speech.Speak("That's no longer available. Use the up and down arrows to choose again.", interrupt: true);
                     return;
                 }
 
@@ -237,9 +235,7 @@ namespace NoImNotAHumanAccess.World
                 if (IsInWindow() || IsAnyCloseUpActive())
                 {
                     string? busy = FindBusyOtherName(_selected);
-                    string where = busy != null ? $"at {busy}" : "in something";
-                    _speech.Speak($"Already {where}. Press Q to leave first, then use {name}.", interrupt: true);
-                    MelonLogger.Msg($"[ActionMenu] blocked activating '{name}' — already engaged (busy={busy ?? "?"}). Told player to leave.");
+                    MelonLogger.Msg($"[ActionMenu] blocked activating '{name}' — already engaged (busy={busy ?? "?"}). ");
                     return;
                 }
 
@@ -314,7 +310,7 @@ namespace NoImNotAHumanAccess.World
                 _activateDeadline = Time.realtimeSinceStartup + walkSeconds + ActivateGraceSeconds;
                 _interactPressed = false;
                 _inRangeSettleUntil = 0f;
-                _speech.Speak($"Using {name}.", interrupt: true);
+                _speech.Speak(_selectedName, interrupt: true);
             }
             catch (Exception e)
             {
@@ -336,7 +332,6 @@ namespace NoImNotAHumanAccess.World
                 MelonLogger.Warning($"[ActionMenu] TriggerPortal '{name}': locations manager / GoToLocation unresolved " +
                                     $"(class={_goToLocationClass != IntPtr.Zero} mgr={_locationsManager != IntPtr.Zero} " +
                                     $"method={_goToLocation != IntPtr.Zero}) — cannot fire.");
-                _speech.Speak("Can't do that right now.", interrupt: true);
                 return;
             }
 
@@ -344,13 +339,12 @@ namespace NoImNotAHumanAccess.World
             if (location < 0)
             {
                 MelonLogger.Warning($"[ActionMenu] TriggerPortal '{name}': couldn't read _location off the portal.");
-                _speech.Speak("Can't do that right now.", interrupt: true);
                 return;
             }
 
             bool ok = Il2CppRaw.InvokeVoidWithEnum(_locationsManager, _goToLocation, location); // UniTask ignored
             MelonLogger.Msg($"[ActionMenu] TriggerPortal '{name}': GoToLocation({location}) invoked (threw={!ok}).");
-            _speech.Speak($"{name}.", interrupt: true);
+            _speech.Speak(_selectedName, interrupt: true);
         }
 
         /// <summary>
@@ -1015,7 +1009,7 @@ namespace NoImNotAHumanAccess.World
                 Vector3 pos = Il2CppRaw.GetComponentWorldPosition(v);
                 i++;
                 if (!IsActionableViewValidNow(v, name)) continue;
-                entries.Add(new Entry(v, name, Bearing(camPos, pos), isInteractable: false));
+                entries.Add(new Entry(v, Label(v, _viewClass), Bearing(camPos, pos), isInteractable: false));
             }
 
             // Merge the SECOND interactable system (radio/phone/cat/mushroom/hatch/save/…). Use the game's provider
@@ -1095,8 +1089,8 @@ namespace NoImNotAHumanAccess.World
                     if (e.View == portal || (go != IntPtr.Zero && e.GameObject == go)) return;
 
                 // The portal is a trigger, not a raycast prompt — it carries no localized subject to speak (the game
-                // shows nothing here either). Give it a clear, explicit spoken label so its purpose is unmistakable.
-                const string label = "jump into the hole";
+                // shows nothing here either). Build a label from the game's own words ("Hole, Enter").
+                string label = $"{Loc.Game("Object_TheHole")}, {Loc.Game("Action_Enter")}";
                 Vector3 pos = Il2CppRaw.GetComponentWorldPosition(portal);
                 entries.Add(new Entry(portal, label, Bearing(camPos, pos), isInteractable: false, gameObject: go, isTrigger: true));
             }
@@ -1192,8 +1186,8 @@ namespace NoImNotAHumanAccess.World
                     bool isWindowBoard = _windowBoardsClass != IntPtr.Zero
                         && IL2CPP.il2cpp_object_get_class(o) == _windowBoardsClass;
                     string name = isWindowBoard
-                        ? "Board up " + rawName
-                        : BestLabel(o, _interactableClass, Il2CppRaw.GetUnityObjectName(o));
+                        ? $"{Loc.Game("Actions_NailDown")}, {Label(o, _interactableClass)}"
+                        : Label(o, _interactableClass);
 
                     // The still's prompt says what it will do right now ("Brew (3/3)" or "Collect"), so include it.
                     if (IsOfClass(o, _moonshineStillClass)
@@ -1409,16 +1403,24 @@ namespace NoImNotAHumanAccess.World
         private static string HumanizeName(string? raw) => MenuStepUtil.Humanize(raw);
 
         /// <summary>
-        /// The label to speak for an interactable: the game's LOCALIZED subject when it resolves, else the humanized
-        /// GameObject name. The localized subject is the player-facing prompt noun (already language-correct), which the
-        /// raw GameObject name is not — most visibly for the hatch ("Hatch" in the scene, localized elsewhere).
-        /// <paramref name="ownerClass"/> is the class declaring <c>_raycastTarget</c> (the view base for an actionable
-        /// view, or AInteractableObject for the second system). Never throws.
+        /// The label to speak for a 3D object: the game's own translated prompt noun ("Kitchen", "Phone"), never the
+        /// GameObject name, which is internal English. All three windows are just "Window", so those get a number.
+        /// <paramref name="ownerClass"/> is the class declaring <c>_raycastTarget</c> (the view base for a door/window
+        /// view, or AInteractableObject for the second system). "???" if the game has no text. Never throws.
         /// </summary>
-        private string BestLabel(IntPtr obj, IntPtr ownerClass, string? rawName)
+        private string Label(IntPtr obj, IntPtr ownerClass)
         {
-            string? localized = LocalizedSubject(obj, ownerClass);
-            return !string.IsNullOrWhiteSpace(localized) ? localized!.Trim() : HumanizeName(rawName);
+            string raw = Il2CppRaw.GetUnityObjectName(obj) ?? string.Empty;
+            string? subject = LocalizedSubject(obj, ownerClass);
+            if (string.IsNullOrWhiteSpace(subject))
+            {
+                MelonLogger.Warning($"[ActionMenu] no translated name for '{raw}'.");
+                return Loc.Unknown;
+            }
+            string number = raw.StartsWith("Blinds1", StringComparison.Ordinal) ? " 1"
+                : raw.StartsWith("Blinds2", StringComparison.Ordinal) ? " 2"
+                : raw.StartsWith("Curtains", StringComparison.Ordinal) ? " 3" : string.Empty;
+            return ControlDescriber.Clean(subject!) + number;
         }
 
         /// <summary>

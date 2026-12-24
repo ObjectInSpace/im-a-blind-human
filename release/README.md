@@ -28,7 +28,7 @@ it straight into the game directory and let the files land in place.
    places:
    - `Mods\NoImNotAHumanAccess.dll` and `Mods\Prism.Net.dll`
    - `prism.dll` in the game root (next to `NoImNotAHuman.exe`)
-3. Launch the game. You should hear "I'm a Blind Human accessibility mod loaded."
+3. Launch the game. The main menu should start talking once it appears.
 
 If you'd rather copy by hand: put the two DLLs from `Mods\` into the game's `Mods\`
 folder, and `prism.dll` from the zip root into the game root next to the exe.

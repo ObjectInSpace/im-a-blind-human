@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using MelonLoader;
 using NoImNotAHumanAccess.Interop;
@@ -101,7 +102,7 @@ namespace NoImNotAHumanAccess.World
             {
                 EnsureResolved();
                 IntPtr model = ResolveModel();
-                if (model == IntPtr.Zero) { _speech.Speak("Radio.", interrupt: true); return; }
+                if (model == IntPtr.Zero) return;
                 int cur = Il2CppRaw.InvokeInt32Getter(model, _getCurrentState, StateAM);
                 int next = cur == StateFM ? StateAM : StateFM;
 
@@ -144,7 +145,9 @@ namespace NoImNotAHumanAccess.World
                     _announcedEntry = true;
                     IntPtr view = ResolveView();
                     bool holdToClose = view != IntPtr.Zero && Il2CppRaw.ReadBoolField(view, _viewClass, "IsHoldToClose", true);
-                    _speech.Speak(holdToClose ? "Radio. Hold Q to leave." : "Radio. Press Q to leave.", interrupt: false);
+                    // The game's own label for the control says whether to hold ("Put down [hold]").
+                    string leave = Loc.Game(holdToClose ? "control_key_PutRadio" : "control_key_Leave");
+                    _speech.Speak($"{Loc.Game("Objects_Radio")}. Q, {leave}.", interrupt: false);
                 }
 
                 // Band changed out from under us (or first read) — announce it once.
@@ -211,14 +214,14 @@ namespace NoImNotAHumanAccess.World
             _announcedEntry = false;
         }
 
-        /// <summary>0 = exactly on a station, 1 = far. Coarse buckets so the player hears "getting closer / on the
-        /// station" rather than a noisy number. Empty string = don't speak.</summary>
+        /// <summary>Signal strength for a distance of 0 (exactly on a station) to 1 (far). Coarse steps, so the player hears
+        /// it change without a stream of numbers; 100% means on the station.</summary>
         private static string Closeness(float normalisedDistance)
         {
-            if (normalisedDistance <= 0.06f) return "On the station.";
-            if (normalisedDistance < 0.20f) return "Very close.";
-            if (normalisedDistance < 0.45f) return "Getting closer.";
-            return "Static.";
+            if (normalisedDistance <= 0.06f) return "100%";
+            if (normalisedDistance < 0.20f) return "80%";
+            if (normalisedDistance < 0.45f) return "50%";
+            return "0%";
         }
 
         private static string BandName(int state) => state == StateFM ? "F M" : "A M";

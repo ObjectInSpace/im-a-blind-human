@@ -1,3 +1,4 @@
+using NoImNotAHumanAccess.Localization;
 using System;
 using MelonLoader;
 using NoImNotAHumanAccess.Interop;
@@ -67,27 +68,16 @@ namespace NoImNotAHumanAccess.World
                 // itself — reading only the GameObject left those announced as blank (the user's "blank entry that opens
                 // the fridge"). So fall back to the component's own name when the GameObject name is empty.
                 IntPtr buttonGo = Il2CppRaw.GetComponentGameObject(button);
-                string spoken = Humanize(Il2CppRaw.GetUnityObjectName(buttonGo));
-                if (string.IsNullOrWhiteSpace(spoken))
-                    spoken = Humanize(Il2CppRaw.GetUnityObjectName(button));
+                string? raw = Il2CppRaw.GetUnityObjectName(buttonGo);
+                if (string.IsNullOrWhiteSpace(raw)) raw = Il2CppRaw.GetUnityObjectName(button);
 
-                if (string.IsNullOrWhiteSpace(spoken)) return;
-                _speech.Speak(spoken, interrupt: true);
+                if (string.IsNullOrWhiteSpace(raw)) return;
+                _speech.Speak(ObjectNames.For(raw), interrupt: true);
             }
             catch (Exception e)
             {
                 MelonLogger.Warning($"[RoomViewNarrator] OnButtonHovered threw: {e.Message}");
             }
-        }
-
-        private static string Humanize(string? raw)
-        {
-            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
-            string s = raw!;
-            int clone = s.IndexOf("(Clone)", StringComparison.OrdinalIgnoreCase);
-            if (clone >= 0) s = s.Substring(0, clone);
-            s = s.Replace('_', ' ').Trim();
-            return Menus.ControlDescriber.Clean(s);
         }
     }
 }

@@ -44,7 +44,7 @@ namespace NoImNotAHumanAccess.Menus
                     // first so the user knows they've crossed into a new section.
                     _lastSelectedId = id;
                     var group = ControlDescriber.ResolveGroup(selected);
-                    string description = ControlDescriber.Describe(selected) + ControlDescriber.DescribePosition(group);
+                    string description = (ControlDescriber.Describe(selected) + ControlDescriber.DescribePosition(group)).TrimStart(',', ' ');
 
                     if (group.HasGroup && group.GroupId != _lastGroupId)
                     {
