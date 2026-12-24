@@ -69,3 +69,5 @@ eyes_pink=眼白呈粉色
 eyes_red=眼白呈红色
 eyes_white=眼白呈白色
 eyes_darting=眼睛快速转动
+pills=药片
+photo=照片

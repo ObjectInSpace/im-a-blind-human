@@ -69,3 +69,5 @@ eyes_pink=Göz akları pembe
 eyes_red=Göz akları kırmızı
 eyes_white=Göz akları beyaz
 eyes_darting=Gözler hızla oynuyor
+pills=Haplar
+photo=Fotoğraf

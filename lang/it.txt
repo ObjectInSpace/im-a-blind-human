@@ -69,3 +69,5 @@ eyes_pink=Il bianco degli occhi è rosa
 eyes_red=Il bianco degli occhi è rosso
 eyes_white=Il bianco degli occhi è bianco
 eyes_darting=Gli occhi si muovono rapidamente
+pills=Pillole
+photo=Foto

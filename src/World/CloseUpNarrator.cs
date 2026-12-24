@@ -1,7 +1,9 @@
 using System;
+using System.Text.RegularExpressions;
 using Il2CppInterop.Runtime;
 using MelonLoader;
 using NoImNotAHumanAccess.Interop;
+using NoImNotAHumanAccess.Localization;
 using NoImNotAHumanAccess.Menus;
 using NoImNotAHumanAccess.Speech;
 
@@ -175,7 +177,11 @@ namespace NoImNotAHumanAccess.World
             }
         }
 
-        private static string Clean(string? s) =>
-            string.IsNullOrWhiteSpace(s) ? string.Empty : ControlDescriber.Clean(s!).Trim();
+        // The game draws energy as an icon inside the text ("Reduces <sprite=0> to 0"); sprite 1 is the daily maximum.
+        private static readonly Regex EnergyIcon = new(@"\s*<sprite=[01]>\s*", RegexOptions.Compiled);
+
+        /// <summary>Item text as speech: markup removed, energy icons replaced by the word for energy.</summary>
+        internal static string Clean(string? s) => string.IsNullOrWhiteSpace(s) ? string.Empty
+            : ControlDescriber.Clean(EnergyIcon.Replace(s!, " " + Loc.Mod("energy") + " ")).Replace(" ,", ",").Replace(" .", ".").Trim();
     }
 }

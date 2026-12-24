@@ -69,3 +69,5 @@ eyes_pink=Das Weiße der Augen ist rosa
 eyes_red=Das Weiße der Augen ist rot
 eyes_white=Das Weiße der Augen ist weiß
 eyes_darting=Die Augen zucken schnell hin und her
+pills=Tabletten
+photo=Foto

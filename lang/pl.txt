@@ -69,3 +69,5 @@ eyes_pink=Białka oczu są różowe
 eyes_red=Białka oczu są czerwone
 eyes_white=Białka oczu są białe
 eyes_darting=Oczy szybko się poruszają
+pills=Tabletki
+photo=Zdjęcie

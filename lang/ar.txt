@@ -69,3 +69,5 @@ eyes_pink=بياض العينين وردي
 eyes_red=بياض العينين أحمر
 eyes_white=بياض العينين أبيض
 eyes_darting=العينان تتحركان بسرعة
+pills=حبوب
+photo=صورة

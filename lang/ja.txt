@@ -69,3 +69,5 @@ eyes_pink=白目はピンク色
 eyes_red=白目は赤い
 eyes_white=白目は白い
 eyes_darting=目が素早く動いている
+pills=錠剤
+photo=写真

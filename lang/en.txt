@@ -69,3 +69,5 @@ eyes_pink=The whites of the eyes are pink
 eyes_red=The whites of the eyes are red
 eyes_white=The whites of the eyes are white
 eyes_darting=The eyes are darting rapidly
+pills=Pills
+photo=Photo

@@ -69,3 +69,5 @@ eyes_pink=눈의 흰자가 분홍색이다
 eyes_red=눈의 흰자가 빨갛다
 eyes_white=눈의 흰자가 하얗다
 eyes_darting=눈동자가 빠르게 움직인다
+pills=알약
+photo=사진

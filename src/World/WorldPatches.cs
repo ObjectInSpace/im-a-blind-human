@@ -55,9 +55,10 @@ namespace NoImNotAHumanAccess.World
         private const string ShowMethod = "Show";
         private const string HideMethod = "Hide";
 
-        // Inspection sign (teeth/eyes/armpit/aura-photo/hands/ear): DialogView.ShowSign(CharacterSOData, ECharacterSign)
-        // is the real (non-mock) reveal sink; it carries the guest's resolved data (→ IsImposter) and the sign enum.
-        private const string DialogViewFullName = "Il2Cpp_Code.DialogSystem.DialogView";
+        // Inspection sign (teeth/eyes/armpit/aura-photo/hands/ear): DialogSignsView.ShowSign(CharacterSOData, ECharacterSign)
+        // is the one method every reveal goes through. Do NOT hook DialogView.ShowSign: since game 1.4 it is inlined into
+        // DialogManager.OnSignShowed, so it still exists but is never called.
+        private const string DialogSignsViewFullName = "Il2Cpp_Code.DialogSystem.DialogSignsView";
         private const string ShowSignMethod = "ShowSign";
 
         // Popup windows: PopupWindow.Show(string title, PopupButtonData[] buttons) — title arrives resolved. The notable
@@ -372,23 +373,23 @@ namespace NoImNotAHumanAccess.World
             }
         }
 
-        // ---------------- Inspection sign: DialogView.ShowSign(CharacterSOData, ECharacterSign) ----------------
+        // ---------------- Inspection sign: DialogSignsView.ShowSign(CharacterSOData, ECharacterSign) ----------------
 
         private static void PatchShowSign(HarmonyLib.Harmony harmony)
         {
             try
             {
-                MethodInfo? target = ResolveMethodByArity(GameAsmName, DialogViewFullName, ShowSignMethod, 2);
+                MethodInfo? target = ResolveMethodByArity(GameAsmName, DialogSignsViewFullName, ShowSignMethod, 2);
                 if (target == null)
                 {
                     MelonLogger.Warning(
-                        $"[WorldPatches] Could not resolve {DialogViewFullName}.{ShowSignMethod}(character, sign); " +
+                        $"[WorldPatches] Could not resolve {DialogSignsViewFullName}.{ShowSignMethod}(character, sign); " +
                         "inspection-sign narration disabled.");
                     return;
                 }
 
                 harmony.Patch(target, postfix: PostfixOf(nameof(ShowSignPostfix)));
-                MelonLogger.Msg($"[WorldPatches] Patched {DialogViewFullName}.{ShowSignMethod}(character, sign).");
+                MelonLogger.Msg($"[WorldPatches] Patched {DialogSignsViewFullName}.{ShowSignMethod}(character, sign).");
             }
             catch (Exception e)
             {
