@@ -89,6 +89,9 @@ namespace NoImNotAHumanAccess.World
         // in-game), so we gate on the day/night controller's time of day directly.
         private IntPtr _dayNight, _getTimeOfDay; // IDayNightController + get_CurrentTimeOfDay (ETimeOfDay: Day=0, Night=1)
         private IntPtr _windowBoardsClass;    // _Code.Infrastructure.WindowBoardsInteractable (board-up prompts, found by scene scan)
+        // Moonshine still + ingredients and the "Wife" ending's hand, all in the basement (added in game 1.4).
+        private IntPtr _moonshineStillClass, _moonshineIngredientClass, _endingLaunchClass;
+        private IntPtr _localizeStringEventClass; // for the recipe note, which is plain world text
         private IntPtr _raycastTargetBaseClass, _getRaycastIsLocked;
         // Focus plumbing: set the selected object's raycast target IsTargeted so the game's Act()/Interact() registers it
         // as the current interaction (see GoToSelected). _setIsTargeted is set_IsTargeted(bool) on the ARaycastTarget base.
@@ -111,6 +114,8 @@ namespace NoImNotAHumanAccess.World
         // the hole" death portal). Triggers have no prompt/interact key: activation is just walking the player into the
         // volume, which fires the game's OnTriggerEnter. GoToSelected/UpdateActivation skip the aim + key-press for these.
         private bool _selectedIsTrigger;
+        // Non-null when the selection is a NOTE to read (the moonshine recipe): Enter speaks this, nothing is activated.
+        private string? _selectedNote;
 
         // The view we last forced IsTargeted=true on in GoToSelected (zero = none). We set that flag OUT OF BAND (the
         // game normally sets it via its own ray), so the game's native leave ('q') closes the view WITHOUT clearing our
@@ -126,7 +131,7 @@ namespace NoImNotAHumanAccess.World
         // game opens/closes each interaction through its own input flow — the native back-out then always works, which is
         // what avoids the cold-invoke side-door softlocks. Started by GoToSelected, driven each frame by UpdateActivation.
         private IntPtr _activateObj;        // the object we're walking to + activating (zero = none)
-        private int _activateFramesLeft;    // frames remaining in the walk-then-press window (timeout guard)
+        private float _activateDeadline;    // realtimeSinceStartup at which the walk-then-press window gives up (0 = idle)
         private bool _interactPressed;      // one-shot: synthesize the interact key once we're in range, not per-frame
         // FIRE-AND-DETACH for Save: when true, UpdateActivation ends the activation AND drops every forced pointer the
         // instant the interact is pressed, instead of tracking the target across the following frames. Save triggers the
@@ -143,6 +148,7 @@ namespace NoImNotAHumanAccess.World
         private IntPtr _playerService, _psMoveXZ, _psGetPosition;
         private const float InteractRangeM = 2.0f;   // how close we must get before the interact key takes
         private const float WalkSpeed = 3.0f;        // MoveXZ speed
+        private const float ActivateGraceSeconds = 4f; // activation window ON TOP of the straight-line walk time
         // Injected-interact timing in SECONDS (framerate-independent — see the activation-state fields). Settle ≈ 4
         // frames at 60 Hz; hold ≈ 3 frames at 60 Hz, but now generous enough that the game samples the edge even at high
         // refresh rates. Holding a touch longer is harmless (it's a single discrete interact press).
@@ -174,6 +180,7 @@ namespace NoImNotAHumanAccess.World
                 _selected = sel.View;
                 _selectedIsInteractable = sel.IsInteractable;
                 _selectedIsTrigger = sel.IsTrigger;
+                _selectedNote = sel.Note;
                 _speech.Speak($"{sel.Name}, {idx + 1} of {entries.Count}.", interrupt: true);
                 MelonLogger.Msg($"[ActionMenu] selected {idx + 1}/{entries.Count}: '{sel.Name}' ({sel.Bearing}). Press the go key to walk there.");
             }
@@ -205,6 +212,13 @@ namespace NoImNotAHumanAccess.World
                 if (_selected == IntPtr.Zero)
                 {
                     _speech.Speak("Nothing selected. Use the up and down arrows to choose something first.", interrupt: true);
+                    return;
+                }
+
+                // A note has nothing to walk to or press — the game shows it as text on the wall — so just read it.
+                if (_selectedNote != null)
+                {
+                    _speech.Speak(_selectedNote, interrupt: true);
                     return;
                 }
 
@@ -268,6 +282,7 @@ namespace NoImNotAHumanAccess.World
                 FocusTarget(_selected, ownerClass);
                 _focusedView = _selected; // remember what WE forced focus on, so Tick can clear it after a native leave
 
+                float walkSeconds = 0f;
                 if (_playerService != IntPtr.Zero && _psMoveXZ != IntPtr.Zero)
                 {
                     // Destination for MoveXZ. The game's param is a "standingPosPosition" — a floor-level standing node;
@@ -284,6 +299,7 @@ namespace NoImNotAHumanAccess.World
                     {
                         Vector3 here = Il2CppRaw.InvokeVector3Getter(_playerService, _psGetPosition);
                         targetPos.y = here.y; // keep the walk on the player's floor plane; only X/Z should change
+                        walkSeconds = Vector3.Distance(here, targetPos) / WalkSpeed;
                     }
                     Il2CppRaw.InvokeWithVector3Float(_playerService, _psMoveXZ, targetPos, WalkSpeed);
                     MelonLogger.Msg($"[ActionMenu] '{name}': walking to {targetPos} via MoveXZ, will synthesize interact when in range.");
@@ -295,7 +311,9 @@ namespace NoImNotAHumanAccess.World
                 }
 
                 _activateObj = _selected;
-                _activateFramesLeft = 240; // ~4s window to reach + engage, then give up (frame-count is fine for a coarse timeout)
+                // Allow for the walk itself: the basement is long enough (the ending hand is ~18 m past the still) that a
+                // fixed window expired before the player arrived. Wall-clock, so it doesn't shrink at high framerates.
+                _activateDeadline = Time.realtimeSinceStartup + walkSeconds + ActivateGraceSeconds;
                 _interactPressed = false;
                 _inRangeSettleUntil = 0f;
                 // Save fires the game's ASYNC save write — detach the instant we press so nothing is dereferenced across
@@ -443,6 +461,9 @@ namespace NoImNotAHumanAccess.World
                 IntPtr lookAtPos = Il2CppRaw.ReadObjectField(view, _viewClass, "_lookAtPos");
                 Vector3 aimPoint = lookAtPos != IntPtr.Zero
                     ? Il2CppRaw.GetComponentWorldPosition(lookAtPos) : Il2CppRaw.GetComponentWorldPosition(view);
+                // The still's and the ending hand's pivots sit off their own colliders, so a ray at the pivot can miss.
+                if (IsOfClass(view, _moonshineStillClass) || IsOfClass(view, _endingLaunchClass))
+                    aimPoint = Il2CppRaw.GetColliderCenter(Il2CppRaw.GetComponentGameObject(view)) ?? aimPoint;
 
                 // Aim BOTH the camera target (the controller follows it) AND RealCamera itself (the ray's actual origin),
                 // so the ray points dead-on at the object this very frame — aiming only cameraTarget left a ~0.85 dot
@@ -540,7 +561,7 @@ namespace NoImNotAHumanAccess.World
         // then owns the interaction, so its native 'q'/back-out closes it — no cold-invoke side door.
         private void UpdateActivation()
         {
-            if (_activateFramesLeft <= 0 || _activateObj == IntPtr.Zero) return;
+            if (_activateDeadline <= 0f || _activateObj == IntPtr.Zero) return;
 
             // LIVENESS GUARD (the no-log crash): _activateObj is a raw pointer we hold across the multi-frame walk→aim→
             // press window. If the game DESTROYS it in that window — a scene change, the object despawning, or an
@@ -603,8 +624,7 @@ namespace NoImNotAHumanAccess.World
                 }
             }
 
-            _activateFramesLeft--;
-            if (_activateFramesLeft == 0)
+            if (Time.realtimeSinceStartup >= _activateDeadline)
             {
                 MelonLogger.Msg("[ActionMenu] activation timed out before engaging.");
                 EndActivation();
@@ -614,7 +634,7 @@ namespace NoImNotAHumanAccess.World
         // Clears the unified activation state.
         private void EndActivation()
         {
-            _activateFramesLeft = 0;
+            _activateDeadline = 0f;
             _activateObj = IntPtr.Zero;
             _interactPressed = false;
             _inRangeSettleUntil = 0f;
@@ -885,9 +905,11 @@ namespace NoImNotAHumanAccess.World
             public readonly bool IsInteractable;
             // True for a TRIGGER ZONE (ATriggerObject) — activation is walk-into-it only, no aim/key press.
             public readonly bool IsTrigger;
+            // Set for a NOTE: text to read out on activate instead of an object to interact with.
+            public readonly string? Note;
             public Entry(IntPtr view, string name, string bearing, bool isInteractable, IntPtr gameObject = default,
-                bool isTrigger = false)
-            { View = view; Name = name; Bearing = bearing; IsInteractable = isInteractable; GameObject = gameObject; IsTrigger = isTrigger; }
+                bool isTrigger = false, string? note = null)
+            { View = view; Name = name; Bearing = bearing; IsInteractable = isInteractable; GameObject = gameObject; IsTrigger = isTrigger; Note = note; }
         }
 
         /// <summary>
@@ -939,11 +961,44 @@ namespace NoImNotAHumanAccess.World
             // interactable, and the provider order is the game's canonical order.
             AppendInteractablesFromProvider(entries, camPos);
 
+            AppendMoonshineRecipe(entries, camPos);
+
             // Merge the walk-into TRIGGER destination(s) — currently just the basement's "jump into the hole" death
             // portal. Triggers aren't raycast prompts (no hint even for sighted players — you just walk in), so they're
             // absent from both provider systems above; we surface the one that matters as a walkable destination.
             AppendTriggerDestinations(entries, camPos);
             return entries;
+        }
+
+        /// <summary>
+        /// Append the moonshine recipe: a note on the basement wall giving the ingredient ORDER, which the brew fails
+        /// without. It's bare world text with no interactable behind it, so it's in neither provider system. Listed only
+        /// while the still setup it belongs to is active (the note shares the still's parent object); the title is the
+        /// note's own first line, so it's in the player's language. Never throws.
+        /// </summary>
+        private void AppendMoonshineRecipe(List<Entry> entries, Vector3 camPos)
+        {
+            if (_interactablesProviderClass == IntPtr.Zero || _localizeStringEventClass == IntPtr.Zero) return;
+            try
+            {
+                IntPtr provider = Il2CppRaw.FindObjectIncludingInactive(_interactablesProviderClass);
+                IntPtr still = provider != IntPtr.Zero ? ReadProviderField(provider, "<MoonshineStill>k__BackingField") : IntPtr.Zero;
+                if (still == IntPtr.Zero || !Il2CppRaw.GetComponentGameObjectActive(still)) return;
+
+                IntPtr setup = Il2CppRaw.GetParentGameObject(Il2CppRaw.GetComponentGameObject(still));
+                IntPtr note = Il2CppRaw.GetComponentInChildrenRaw(setup, _localizeStringEventClass, includeInactive: false);
+                string? text = Il2CppRaw.ResolveLocalizeStringEvent(note, _localizeStringEventClass);
+                MelonLogger.Msg($"[ActionMenu]   moonshine recipe: note={note != IntPtr.Zero} length={text?.Length ?? 0}.");
+                if (string.IsNullOrWhiteSpace(text)) return;
+
+                string title = ControlDescriber.Clean(text!.Trim().Split('\n')[0]).TrimEnd(':', '\uFF1A');
+                entries.Add(new Entry(note, title, Bearing(camPos, Il2CppRaw.GetComponentWorldPosition(note)),
+                    isInteractable: false, note: ControlDescriber.Clean(text)));
+            }
+            catch (Exception e)
+            {
+                MelonLogger.Warning($"[ActionMenu] AppendMoonshineRecipe threw: {e.Message}");
+            }
         }
 
         /// <summary>
@@ -1078,6 +1133,11 @@ namespace NoImNotAHumanAccess.World
                         ? "Board up " + rawName
                         : BestLabel(o, _interactableClass, Il2CppRaw.GetUnityObjectName(o));
 
+                    // The still's prompt says what it will do right now ("Brew (3/3)" or "Collect"), so include it.
+                    if (IsOfClass(o, _moonshineStillClass)
+                        && LocalizedHintText(o, _interactableClass, "_actionLocalizationKey") is { } action)
+                        name = $"{name}, {action.Trim()}";
+
                     Vector3 pos = Il2CppRaw.GetComponentWorldPosition(o);
                     entries.Add(new Entry(o, name, Bearing(camPos, pos), isInteractable: true, gameObject: go));
                     added++;
@@ -1108,6 +1168,26 @@ namespace NoImNotAHumanAccess.World
             // still passes the generic IsInteractableValidNow gate, so a dialog only appears when its GameObject is active
             // (e.g. the minor only once the hole is dug — the game controls that active-state).
             foreach (IntPtr d in ReadProviderArray(provider, "<Dialogs>k__BackingField")) yield return d;
+
+            // Moonshine still, its ingredients, and the hand that starts the "Wife" ending. Each one's own HardConditions/
+            // SoftConditions gate it: ingredients only while the still is waiting for some, the still only once all three
+            // are in or a finished brew is ready.
+            yield return ReadProviderField(provider, "<MoonshineStill>k__BackingField");
+            bool anyIngredient = false;
+            foreach (IntPtr i in ReadProviderArray(provider, "<MoonshineIngredients>k__BackingField"))
+            {
+                if (i == IntPtr.Zero) continue;
+                anyIngredient = true;
+                yield return i;
+            }
+            // Same null-elements risk as WindowBoards below, so fall back to finding them by type.
+            if (!anyIngredient && _moonshineIngredientClass != IntPtr.Zero)
+                foreach (IntPtr i in Il2CppRaw.FindObjectsByType(_moonshineIngredientClass, includeInactive: false))
+                    yield return i;
+            yield return ReadProviderField(provider, "<WifeEndingInteractable>k__BackingField");
+            // The Baby ending's trigger: overlaps the normal Peephole view, inactive until the game arms the ending. It
+            // keeps the game's own label ("Entrance"), which tells it apart from the "Peephole" view entry.
+            yield return ReadProviderField(provider, "<PeepholeEnding>k__BackingField");
 
             // Window board-up prompts (day 13: nail boards over each window). The provider's WindowBoards array reads
             // back with NULL elements even on board-up day (the references aren't populated there), so instead we find
@@ -1168,6 +1248,9 @@ namespace NoImNotAHumanAccess.World
                             $"hard={hard} soft={soft} valid={valid}.");
             return valid;
         }
+
+        private static bool IsOfClass(IntPtr o, IntPtr klass) =>
+            o != IntPtr.Zero && klass != IntPtr.Zero && IL2CPP.il2cpp_object_get_class(o) == klass;
 
         /// <summary>True if <paramref name="o"/>'s runtime class is <c>CatInteractable</c> (matched by class pointer, so
         /// only the cat triggers the presence gate, not other interactables).</summary>
@@ -1291,18 +1374,22 @@ namespace NoImNotAHumanAccess.World
         /// invoke <c>GetLocalizedString()</c>. Null if any link is missing or the resolver didn't bind — callers fall
         /// back to the humanized name. Mirrors GameStateAccess's per-day holiday resolution.
         /// </summary>
-        private string? LocalizedSubject(IntPtr obj, IntPtr ownerClass)
+        private string? LocalizedSubject(IntPtr obj, IntPtr ownerClass) =>
+            LocalizedHintText(obj, ownerClass, "_subjectLocalizationKey");
+
+        /// <summary>Resolve one of the raycast hint's <c>LocalizedString</c> fields (the subject or the action).</summary>
+        private string? LocalizedHintText(IntPtr obj, IntPtr ownerClass, string keyField)
         {
             if (obj == IntPtr.Zero || ownerClass == IntPtr.Zero || _raycastHintClass == IntPtr.Zero) return null;
             try
             {
                 IntPtr hint = Il2CppRaw.ReadObjectField(obj, ownerClass, "_raycastTarget");
                 if (hint == IntPtr.Zero) return null;
-                return Il2CppRaw.ResolveLocalizedStringField(hint, _raycastHintClass, "_subjectLocalizationKey");
+                return Il2CppRaw.ResolveLocalizedStringField(hint, _raycastHintClass, keyField);
             }
             catch (Exception e)
             {
-                MelonLogger.Warning($"[ActionMenu] LocalizedSubject threw: {e.Message}");
+                MelonLogger.Warning($"[ActionMenu] LocalizedHintText threw: {e.Message}");
                 return null;
             }
         }
@@ -1354,6 +1441,10 @@ namespace NoImNotAHumanAccess.World
                 // StateObjects controller — the game's dig/rock progress, used to gate the minor (Ground fully dug) and
                 // the jump portal (TunnelBlocker rocks cleared). See DigComplete/RocksCleared.
                 _dialogInteractableClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure", "DialogInteractable");
+                _moonshineStillClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure._NINAH__InteractableObjects.Objects.Moonshine", "MoonshineStillInteractable");
+                _moonshineIngredientClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure._NINAH__InteractableObjects.Objects.Moonshine", "MoonshineIngredientInteractable");
+                _endingLaunchClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure", "EndingLaunchInteractable");
+                _localizeStringEventClass = Il2CppRaw.GetClass("Unity.Localization.dll", "UnityEngine.Localization.Components", "LocalizeStringEvent");
                 // SaveInteractable — identified so GoToSelected can fire-and-detach it (see _saveInteractableClass).
                 _saveInteractableClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure", "SaveInteractable");
                 _stateController = ZenjectResolver.Resolve("_Code.Infrastructure.StateObjects", "IStateObjectController");
@@ -1405,7 +1496,8 @@ namespace NoImNotAHumanAccess.World
                 MelonLogger.Msg($"[ActionMenu] resolved: provider={_viewProviderClass != IntPtr.Zero} " +
                                 $"getViews={_getViews != IntPtr.Zero} act={_act != IntPtr.Zero} doorTrigger={_doorTriggerClass != IntPtr.Zero} " +
                                 $"interactableBase={_interactableClass != IntPtr.Zero} interactablesProvider={_interactablesProviderClass != IntPtr.Zero} " +
-                                $"raycastBase={_raycastTargetBaseClass != IntPtr.Zero}");
+                                $"raycastBase={_raycastTargetBaseClass != IntPtr.Zero} moonshineStill={_moonshineStillClass != IntPtr.Zero} " +
+                                $"moonshineIngredient={_moonshineIngredientClass != IntPtr.Zero} endingLaunch={_endingLaunchClass != IntPtr.Zero}");
             }
             catch (Exception e)
             {

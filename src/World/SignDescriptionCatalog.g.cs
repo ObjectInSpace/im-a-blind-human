@@ -118,6 +118,7 @@ namespace NoImNotAHumanAccess.World
             ["1|0|human_hands_50 (2)"] = "The skin of the hands is pale; the fingers have an unusual count or shape.",
             ["1|0|human_hands_51"] = "The skin of the hands is pale.",
             ["1|0|human_hands_52"] = "The skin of the hands is pale; there is dirt under the fingernails.",
+            ["1|0|human_hands_53"] = "The skin of the hands is pale; there is chipped nail polish on the fingernails; there is a ring on one finger.",
             ["1|0|human_hands_54 (kowafuwa fek)"] = "The skin of the hands is pale; there is dirt under the fingernails.",
             ["1|0|human_hands_6"] = "The skin of the hands is pale; there is an injury on the hands.",
             ["1|0|human_hands_7"] = "The skin of the hands is pale.",

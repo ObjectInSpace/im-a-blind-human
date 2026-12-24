@@ -90,6 +90,12 @@ namespace NoImNotAHumanAccess.World
                 bool usedMenuDefault = false;
                 if (newFirst != IntPtr.Zero && current != newFirst)
                     target = newFirst;                 // a panel just opened → jump into it
+                else if (!currentValid && _lastSelected != IntPtr.Zero && active.Contains(_lastSelected))
+                    // The owner cleared the selection but the control the player was on is still usable: put them back
+                    // on it. The main menu's CR/Trioskaz buttons do this (the game nulls the selection for keyboard,
+                    // then opens the Steam overlay); falling through to the menu default moved the player to New Game,
+                    // so a second Enter started a new game. (Pointer comparison only, so a stale value is safe.)
+                    target = _lastSelected;
                 else if (!currentValid)
                 {
                     // Nothing selected (menu just appeared). The game designates an initial selection per menu (it

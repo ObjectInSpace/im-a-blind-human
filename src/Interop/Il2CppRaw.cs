@@ -713,6 +713,29 @@ namespace NoImNotAHumanAccess.Interop
             return InvokeStringGetter(objPtr, getName);
         }
 
+        /// <summary>The GameObject owning a GameObject's PARENT transform, raw. Zero at the scene root or on failure.</summary>
+        public static IntPtr GetParentGameObject(IntPtr goPtr)
+        {
+            IntPtr transform = GetGameObjectTransform(goPtr);
+            if (transform == IntPtr.Zero) return IntPtr.Zero;
+            IntPtr transformClass = GetClass("UnityEngine.CoreModule.dll", "UnityEngine", "Transform");
+            IntPtr parent = InvokeObjectGetter(transform, GetMethod(transformClass, "get_parent", 0));
+            return parent == IntPtr.Zero ? IntPtr.Zero : GetComponentGameObject(parent);
+        }
+
+        /// <summary>World-space centre of the Collider on a GameObject (<c>Collider.bounds.center</c>), or null when it
+        /// has no collider or the getter doesn't bind.</summary>
+        public static Vector3? GetColliderCenter(IntPtr goPtr)
+        {
+            IntPtr colliderClass = GetClass("UnityEngine.PhysicsModule.dll", "UnityEngine", "Collider");
+            IntPtr collider = GetComponentRaw(goPtr, colliderClass);
+            IntPtr getBounds = GetMethod(colliderClass, "get_bounds", 0);
+            if (collider == IntPtr.Zero || getBounds == IntPtr.Zero) return null;
+            // Bounds is { Vector3 center; Vector3 extents }, so its first three floats are the centre.
+            Vector3 center = InvokeVector3Getter(collider, getBounds);
+            return center == Vector3.zero ? null : center;
+        }
+
         /// <summary>Get a GameObject pointer's Transform pointer (<c>GameObject.get_transform</c>), raw. Zero on
         /// failure.</summary>
         public static IntPtr GetGameObjectTransform(IntPtr goPtr)

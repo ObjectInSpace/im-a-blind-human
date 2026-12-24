@@ -138,6 +138,7 @@ namespace NoImNotAHumanAccess.World
             7 => "draft notice",    // Povistka
             8 => "kombucha",        // Kombucha
             9 => "photo",           // Photo
+            10 => "moonshine",      // Moonshine
             100 => "cockroach",     // Cockroach
             _ => $"item {itemType}",
         };

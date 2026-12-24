@@ -49,6 +49,7 @@ namespace NoImNotAHumanAccess.World
             11, // Hanged
             12, // Burned
             14, // LostChildCorpse
+            17, // PassedAway (added in game 1.4; included by enum semantics)
         };
 
         private bool _resolved;
@@ -165,7 +166,7 @@ namespace NoImNotAHumanAccess.World
             "Big Lebowski", "Couple", "Fatman", "Wheelchair", "Cultist One", "Cultist Two", "Cultist Three",
             "Cultist Priest", "Ballerina", "Intruder", "Mushroom Eater", "Miner", "Sirin", "Empty", "Twins", "Player",
             "Jacob", "Static Boy", "Tourist", "Unstable", "Rocker", "Experienced", "Jacket", "Tough", "Bald",
-            "Nervous", "Leper", "Fairytaller", "Funny Guy", "Alt",
+            "Nervous", "Leper", "Fairytaller", "Funny Guy", "Alt", "Host",
         };
     }
 }

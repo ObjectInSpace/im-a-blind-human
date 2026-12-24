@@ -37,6 +37,28 @@
 
 ## Current Phase
 
+### Game 1.4 "Moonshine Update" support — BUILT + DEPLOYED 2026-12-24, awaiting in-game confirm
+Checked against game 1.4.11 (API diff vs. the May decompile, scene/asset dump, ISIL method bodies). Every existing hook and
+class/field the mod uses still resolves. Added:
+- **Basement moonshine setup** in the action list: still, potato/sugar/yeast, and the recipe note (Enter reads it; it is
+  bare world text with no interactable). Also the `HandEnd` object that starts the Wife ending.
+- **Aim/timeout:** still + ending hand aim at their collider (pivot is off it); the activation window is now wall-clock and
+  includes the walk time (affects all 3D objects).
+- **"What's new" main-menu popup:** `UpdatePopupNarrator`; its button (text "!") is spoken as "What's new".
+- Moonshine in the F9/fridge name tables, `PassedAway` corpse pose, `Host` name, and the one missing sign sprite
+  (`human_hands_53`, hand-added to the generated catalog: re-add it if the catalog is regenerated).
+- Removed the `SubtitlesView.ShowSubtitlePopup` hook: that class never had the method; toasts already read via
+  `ShowDialogForTime`.
+- TEST: popup reads and Escape closes it; with the still won, basement list shows recipe + ingredients, Enter adds each,
+  still then reads "Brew (3/3)" and later "Collect". Log: `moonshine recipe: note=True`, `moonshineStill=True`.
+- **Baby ending** (`PeepholeEnding`, a gap predating 1.4) is now listed as "Entrance" once the game arms it. It overlaps the
+  normal Peephole view; whether the game disables that view at the same time is UNVERIFIED (both may be listed).
+- **CR/Trioskaz moved focus to New Game — FIXED + CONFIRMED in-game 2026-12-24 (CR and pause menu).** `MainMenuView.VisitCR`
+  nulls the selection on keyboard, then opens the Steam overlay; `UguiFocus` fell back to New Game, so a second Enter
+  started a new game. It now restores the last control if still active + interactable. Applies to all menus.
+- **In-game so far (user, 2026-12-24, build before the CR fix):** What's new popup reads; user reports everything else
+  tried works. That session was about 2 minutes, with no moonshine log lines: still, ingredients and endings UNTESTED.
+
 ### Walking action list runtime validity filter — BUILT + DEPLOYED 2026-06-04, awaiting in-game confirm
 `src/World/ActionMenu.cs` now builds the walking action list from the game's live providers instead of treating scene
 presence as validity. Door/blind/window-style objects still come from `ActionableObjectsViewProvider` and are now gated

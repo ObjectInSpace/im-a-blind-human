@@ -131,7 +131,7 @@ namespace NoImNotAHumanAccess.World
             (0, "beer", "beers"), (1, "cigarette", "cigarettes"), (2, "coffee", "coffees"),
             (3, "energy drink", "energy drinks"), (4, "pill", "pills"), (5, "mushroom", "mushrooms"),
             (6, "cat food", "cat food"), (7, "summons", "summons"), (8, "kombucha", "kombuchas"),
-            (9, "photo", "photos"),
+            (9, "photo", "photos"), (10, "moonshine", "moonshine"),
         };
 
         /// <summary>Resolve the calendar's holiday name for the current day to spoken text, or null if it can't be read

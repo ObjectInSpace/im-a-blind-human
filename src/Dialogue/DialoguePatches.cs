@@ -40,7 +40,6 @@ namespace NoImNotAHumanAccess.Dialogue
         private const string GameAsmName = "Assembly-CSharp";
         private const string SubtitlesViewFullName = "Il2Cpp_Code.DialogSystem.SubtitlesView";
         private const string UpdateTextMethod = "UpdateText";
-        private const string ShowSubtitlePopupMethod = "ShowSubtitlePopup";
         private const string ShowDialogForTimeMethod = "ShowDialogForTime";
 
         // SubtitlesView raw handles for reading the resolved _text after an enum popup (resolved lazily).
@@ -80,7 +79,6 @@ namespace NoImNotAHumanAccess.Dialogue
         {
             _narrator = narrator;
             PatchSubtitleSink(harmony);
-            PatchSubtitlePopup(harmony);
             PatchInfoMessage(harmony);
             PatchYarnLineView(harmony);
             PatchYarnReader(harmony);
@@ -114,41 +112,6 @@ namespace NoImNotAHumanAccess.Dialogue
         private static void UpdateTextPostfix(string text)
         {
             _narrator?.OnLine(text);
-        }
-
-        // ---------------- Info popups: SubtitlesView.ShowSubtitlePopup(string) ----------------
-        // Transient "info" toasts that do NOT route through UpdateText — e.g. the "you can't open this door now"
-        // message when you try a door that's locked by time-of-day/day (AActionableObjectView resolves its
-        // _cantOpenCauseOfDay / _cantOpenCauseOfTimeOfDay LocalizedString and shows it here). We narrate the string
-        // overload (already-resolved text). The EInfoMessageType overload (fixed game events) resolves its text
-        // internally, so a postfix can't read it directly — left for a follow-up if those need narrating too.
-
-        private static void PatchSubtitlePopup(HarmonyLib.Harmony harmony)
-        {
-            try
-            {
-                MethodInfo? target = ResolveMethod(
-                    GameAsmName, SubtitlesViewFullName, ShowSubtitlePopupMethod, new[] { typeof(string) });
-                if (target == null)
-                {
-                    MelonLogger.Warning(
-                        $"[DialoguePatches] Could not resolve {SubtitlesViewFullName}.{ShowSubtitlePopupMethod}(string); " +
-                        "info-popup narration (e.g. can't-open-door) disabled.");
-                    return;
-                }
-
-                harmony.Patch(target, postfix: PostfixOf(nameof(ShowSubtitlePopupPostfix)));
-                MelonLogger.Msg($"[DialoguePatches] Patched {SubtitlesViewFullName}.{ShowSubtitlePopupMethod}(string).");
-            }
-            catch (Exception e)
-            {
-                MelonLogger.Error($"[DialoguePatches] PatchSubtitlePopup failed: {e}");
-            }
-        }
-
-        private static void ShowSubtitlePopupPostfix(string message)
-        {
-            _narrator?.OnLine(message);
         }
 
         // ---------------- Info-message toasts: SubtitlesView.ShowDialogForTime(EInfoMessageType, TimeSpan) ----------------

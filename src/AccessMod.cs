@@ -25,6 +25,7 @@ namespace NoImNotAHumanAccess
         private DialogueNarrator? _dialogueNarrator;
         private HudNarrator? _hudNarrator;
         private PopupNarrator? _popupNarrator;
+        private UpdatePopupNarrator? _updatePopupNarrator;
         private StatusNarrator? _statusNarrator;
         private CorpseNarrator? _corpseNarrator;
         private ActionMenu? _actionMenu;
@@ -156,6 +157,7 @@ namespace NoImNotAHumanAccess
                 // was silent) + its button labels, and the end-credits text. Created before WorldPatches so its hooks
                 // can drive it.
                 _popupNarrator = new PopupNarrator(_speech);
+                _updatePopupNarrator = new UpdatePopupNarrator(_speech);
 
                 WorldPatches.Apply(HarmonyInstance, _hudNarrator, _roomViewNarrator, _closeUpNarrator, _controlsNarrator,
                     _signNarrator, _popupNarrator);
@@ -238,7 +240,8 @@ namespace NoImNotAHumanAccess
             // is useful anywhere (mid-conversation, a popup you missed, narration), and the key collides with nothing.
             if (Input.GetKeyDown(RepeatLineKey))
             {
-                _dialogueNarrator?.RepeatLast();
+                if (_updatePopupNarrator is { IsOpen: true }) _updatePopupNarrator.Repeat();
+                else _dialogueNarrator?.RepeatLast();
             }
 
             if (Input.GetKeyDown(RepeatKey))
@@ -282,9 +285,14 @@ namespace NoImNotAHumanAccess
             // map/scheme was never the problem. The bug was that the pause menu NULLS currentSelectedGameObject every
             // frame (its ResetFocus path), leaving no selection for Navigate/Submit to act on — dead arrows + Enter. The
             // keeper restoring the selection each frame is the whole fix; no input-state meddling.
+            // The "What's new" popup has nothing to focus (see UpdatePopupNarrator), so the keeper stays off while it's up.
+            bool updatePopupOpen = false;
+            if (ctx == InputContextKind.MainMenu) updatePopupOpen = _updatePopupNarrator?.Tick() ?? false;
+            else _updatePopupNarrator?.Reset();
+
             if (ctx == InputContextKind.Phone)
                 _phoneMenu?.Tick();
-            else
+            else if (!updatePopupOpen)
                 _uguiFocus?.EnsureSelection();
 
             // Clear the fridge selection once we leave the fridge, so re-opening it starts fresh (no stale highlight).
@@ -394,7 +402,7 @@ namespace NoImNotAHumanAccess
                     _fridgeMenu?.Activate();
                 else if (ctx == InputContextKind.ThreeD && !threeDBlocked)
                     _actionMenu?.GoToSelected();
-                else if (ctx == InputContextKind.MainMenu
+                else if (ctx == InputContextKind.MainMenu && !updatePopupOpen
                     && _cartoonButton != null && _cartoonButton.IsAvailable())
                     _cartoonButton.Activate();
                 else if (ctx == InputContextKind.Phone)

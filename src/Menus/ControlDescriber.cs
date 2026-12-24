@@ -401,6 +401,9 @@ namespace NoImNotAHumanAccess.Menus
         /// <summary>Read the first TMP_Text label in the subtree via raw IL2CPP. Falls back to GameObject name.</summary>
         public static string ReadLabel(GameObject go)
         {
+            // The main menu's update-notes button is an icon: its only text is a literal "!".
+            if (go.name == "WhatsNew") return "What's new";
+
             EnsureTmpResolved();
             try
             {
