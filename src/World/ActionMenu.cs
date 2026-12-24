@@ -77,13 +77,6 @@ namespace NoImNotAHumanAccess.World
         // active in the scene — readable Zenject-free, unlike CatController.IsCatActive (private setter, not on the
         // ICatController interface). _catInteractableClass identifies the cat among the interactables.
         private IntPtr _catInteractableClass; // _Code.Infrastructure.CatInteractable (identifies the cat among interactables)
-        // SaveInteractable identifier. Save is UNIQUELY dangerous among interactions: activating it kicks off the game's
-        // ASYNC save write (SaveAsync/SaveAsyncReserve are async state machines), during which the .sav is partially
-        // written. If the mod holds a stale pointer and faults (a native AV) inside that write window, the process dies
-        // mid-write and leaves a TRUNCATED/corrupt save that hard-crashes the NEXT launch during load. So for Save we
-        // "fire and detach": press the interact once, then immediately end activation and drop every forced pointer, so
-        // the mod dereferences nothing across the save write. _saveInteractableClass identifies it among interactables.
-        private IntPtr _saveInteractableClass; // _Code.Infrastructure.SaveInteractable
         // Cat night gate. The cat is petable during the DAY only — at night the entry is dead (Enter no-ops). Neither
         // CatInstance-presence nor CatController.IsCatActive distinguishes this (both stay true at night, confirmed
         // in-game), so we gate on the day/night controller's time of day directly.
@@ -133,11 +126,6 @@ namespace NoImNotAHumanAccess.World
         private IntPtr _activateObj;        // the object we're walking to + activating (zero = none)
         private float _activateDeadline;    // realtimeSinceStartup at which the walk-then-press window gives up (0 = idle)
         private bool _interactPressed;      // one-shot: synthesize the interact key once we're in range, not per-frame
-        // FIRE-AND-DETACH for Save: when true, UpdateActivation ends the activation AND drops every forced pointer the
-        // instant the interact is pressed, instead of tracking the target across the following frames. Save triggers the
-        // game's ASYNC save write, so we must dereference nothing during that write window (a fault there truncates the
-        // .sav). Save has no leaveable view, so there's nothing the normal post-press tracking/reconcile would do anyway.
-        private bool _detachAfterPress;
         // TIMING IS WALL-CLOCK, NOT FRAME-COUNTED. The injected interact (Space) used to settle/hold for a fixed number
         // of FRAMES, which is a different DURATION at different framerates — so plugging in a higher-refresh monitor made
         // the held press too short for the game's interact to read, and the player had to press Enter twice. Seconds are
@@ -147,6 +135,7 @@ namespace NoImNotAHumanAccess.World
         // Player-service plumbing for the walk (resolved via ZenjectResolver, like GameStateAccess).
         private IntPtr _playerService, _psMoveXZ, _psGetPosition;
         private const float InteractRangeM = 2.0f;   // how close we must get before the interact key takes
+        private const float StandoffM = 1.2f;        // where a walk stops: inside InteractRangeM, but not on the object itself
         private const float WalkSpeed = 3.0f;        // MoveXZ speed
         private const float ActivateGraceSeconds = 4f; // activation window ON TOP of the straight-line walk time
         // Injected-interact timing in SECONDS (framerate-independent — see the activation-state fields). Settle ≈ 4
@@ -285,24 +274,33 @@ namespace NoImNotAHumanAccess.World
                 float walkSeconds = 0f;
                 if (_playerService != IntPtr.Zero && _psMoveXZ != IntPtr.Zero)
                 {
-                    // Destination for MoveXZ. The game's param is a "standingPosPosition" — a floor-level standing node;
-                    // its own callers pass curated nodes always at valid floor Y. We instead target the interactable's
-                    // OWN transform, whose Y is arbitrary (a kombucha bottle on a table, a save object off the floor —
-                    // logged targets like (1.88, 0.86, -9.37) vs doors at Y≈0.08). MoveXZ is a HORIZONTAL move, so the
-                    // destination Y must be the player's current floor Y, NEVER the object's — passing the object's Y
-                    // risks the game lerping the player off the floor (a reserve save was seen with PositionY=-1115,
-                    // i.e. fallen out of the world, which is exactly the kind of invalid state that cascades into other
-                    // failures). Clamp Y to the player's current position; fall back to the object's only if we can't
-                    // read the player (better a coarse target than none).
-                    Vector3 targetPos = Il2CppRaw.GetComponentWorldPosition(_selected);
+                    // Stop StandoffM short of the object, on the side the player is coming from. Never walk onto the object
+                    // itself: there may be no floor there. Doors and windows hide this because
+                    // the game then moves the player to the view's own _standingPos, but an AInteractableObject has none.
+                    // Walking onto the phone dropped the player out of the world on hang-up (seen in two 1.0.3 logs).
+                    Vector3 objPos = Il2CppRaw.GetComponentWorldPosition(_selected);
                     if (_psGetPosition != IntPtr.Zero)
                     {
                         Vector3 here = Il2CppRaw.InvokeVector3Getter(_playerService, _psGetPosition);
-                        targetPos.y = here.y; // keep the walk on the player's floor plane; only X/Z should change
-                        walkSeconds = Vector3.Distance(here, targetPos) / WalkSpeed;
+                        Vector3 toObj = objPos - here;
+                        toObj.y = 0f; // horizontal only; the object's own height is not a floor height
+                        float dist = toObj.magnitude;
+                        if (dist > StandoffM)
+                        {
+                            Vector3 target = here + toObj * ((dist - StandoffM) / dist);
+                            walkSeconds = (dist - StandoffM) / WalkSpeed;
+                            Il2CppRaw.InvokeWithVector3Float(_playerService, _psMoveXZ, target, WalkSpeed);
+                            MelonLogger.Msg($"[ActionMenu] '{name}': walking from {here} to {target} via MoveXZ (object at {objPos}).");
+                        }
+                        else
+                        {
+                            MelonLogger.Msg($"[ActionMenu] '{name}': already {dist:F1} m away at {here}; not walking.");
+                        }
                     }
-                    Il2CppRaw.InvokeWithVector3Float(_playerService, _psMoveXZ, targetPos, WalkSpeed);
-                    MelonLogger.Msg($"[ActionMenu] '{name}': walking to {targetPos} via MoveXZ, will synthesize interact when in range.");
+                    else
+                    {
+                        MelonLogger.Warning($"[ActionMenu] '{name}': player position unavailable; not walking.");
+                    }
                 }
                 else
                 {
@@ -316,9 +314,6 @@ namespace NoImNotAHumanAccess.World
                 _activateDeadline = Time.realtimeSinceStartup + walkSeconds + ActivateGraceSeconds;
                 _interactPressed = false;
                 _inRangeSettleUntil = 0f;
-                // Save fires the game's ASYNC save write — detach the instant we press so nothing is dereferenced across
-                // the write window (a mod-side fault there would truncate the .sav → an unloadable save next launch).
-                _detachAfterPress = _selectedIsInteractable && IsSave(_selected);
                 _speech.Speak($"Using {name}.", interrupt: true);
             }
             catch (Exception e)
@@ -360,9 +355,8 @@ namespace NoImNotAHumanAccess.World
 
         /// <summary>
         /// FALLBACK leave for the current interaction, via the game's public <c>IActionableObjectsManager.ForceLeave()</c>.
-        /// Since <see cref="GoToSelected"/> now opens through the game's targeted-entry path, the game's OWN q closes the
-        /// view (it's registered as the current interaction) — that's the primary exit. This is the belt-and-suspenders
-        /// fallback (bound to Backspace) for any view that still won't unwind natively: ForceLeave gets the player out of
+        /// The game's own Q is the primary exit (see <see cref="KeepOpenViewTargeted"/>). This is the fallback (bound to
+        /// Backspace) for anything that still won't unwind: ForceLeave gets the player out of
         /// whatever actionable they're in regardless of entry path, and is a no-op when nothing's engaged. Resolved
         /// lazily via Zenject + cached. Never throws.
         /// </summary>
@@ -395,6 +389,89 @@ namespace NoImNotAHumanAccess.World
             {
                 MelonLogger.Warning($"[ActionMenu] Leave threw: {e.Message}");
             }
+        }
+
+        private IntPtr _heldView;   // open 2D view whose target we're keeping (zero = none)
+        private bool _heldTarget;   // we had to restore its flag at least once, so we must drop it afterwards
+
+        /// <summary>
+        /// Keep the game's OWN Q working in door and window views. The game only honours Exit while the open view's
+        /// raycast target is still targeted, and its raycaster aims THROUGH THE MOUSE CURSOR even while the 2D view is
+        /// up, so the target is lost whenever that ray misses. While a view is open we restore the flag; the game then
+        /// handles Q itself, with its own rules about when leaving is allowed. We write the field rather than call the
+        /// setter, which would also fire the 3D hover hints. Once the view closes we drop the flag again unless the
+        /// raycaster really is on that object, so a later Space can't act on something the player isn't aiming at.
+        /// Call every frame. Never throws.
+        /// </summary>
+        public void KeepOpenViewTargeted()
+        {
+            try
+            {
+                IntPtr view = FindOpenView();
+                if (_heldView != IntPtr.Zero && view != _heldView)
+                {
+                    if (_heldTarget && Il2CppRaw.IsAlive(_heldView))
+                    {
+                        IntPtr old = Il2CppRaw.ReadObjectField(_heldView, _viewClass, "_raycastTarget");
+                        if (old != IntPtr.Zero && old != RaycasterTarget()) SetTargetedFlag(old, false);
+                    }
+                    _heldView = IntPtr.Zero;
+                    _heldTarget = false;
+                }
+                if (view == IntPtr.Zero) return;
+                _heldView = view;
+
+                IntPtr rt = Il2CppRaw.ReadObjectField(view, _viewClass, "_raycastTarget");
+                if (rt == IntPtr.Zero || !Il2CppRaw.IsAlive(rt) || !EnsureRaycastTargetClass()) return;
+                if (Il2CppRaw.ReadBoolField(rt, _raycastTargetClass, "_isTargeted", fallback: true)) return;
+                SetTargetedFlag(rt, true);
+                if (!_heldTarget) MelonLogger.Msg("[ActionMenu] the game lost its target in an open 2D view; restored it so Q works.");
+                _heldTarget = true;
+            }
+            catch (Exception e)
+            {
+                _heldView = IntPtr.Zero; _heldTarget = false;
+                MelonLogger.Warning($"[ActionMenu] KeepOpenViewTargeted threw: {e.Message}");
+            }
+        }
+
+        private IntPtr _raycastTargetClass; // _Scripts.Raycast.ARaycastTarget
+        private IntPtr _raycastSourceClass; // _Scripts.Raycast.RaycastSource
+
+        private bool EnsureRaycastTargetClass()
+        {
+            if (_raycastTargetClass == IntPtr.Zero)
+                _raycastTargetClass = Il2CppRaw.GetClass(GameAsm, "_Scripts.Raycast", "ARaycastTarget");
+            return _raycastTargetClass != IntPtr.Zero;
+        }
+
+        private void SetTargetedFlag(IntPtr raycastTarget, bool value)
+        {
+            if (EnsureRaycastTargetClass() && Il2CppRaw.IsAlive(raycastTarget))
+                Il2CppRaw.WriteBoolField(raycastTarget, _raycastTargetClass, "_isTargeted", value);
+        }
+
+        // The object the game's raycaster is on right now (zero if none).
+        private IntPtr RaycasterTarget()
+        {
+            if (_raycastSourceClass == IntPtr.Zero)
+                _raycastSourceClass = Il2CppRaw.GetClass(GameAsm, "_Scripts.Raycast", "RaycastSource");
+            if (_raycastSourceClass == IntPtr.Zero) return IntPtr.Zero;
+            IntPtr source = Il2CppRaw.FindObjectIncludingInactive(_raycastSourceClass);
+            return source == IntPtr.Zero ? IntPtr.Zero : Il2CppRaw.ReadObjectField(source, _raycastSourceClass, "_currentTarget");
+        }
+
+        // The door/window view the player is in (IsLooking), or zero.
+        private IntPtr FindOpenView()
+        {
+            // Runs every frame, main menu included, so it must NOT call EnsureResolved: that resolves the player and
+            // other in-game services once, and on the main menu they don't exist yet. IsAnyEngaged does it in-game.
+            if (!_resolved || _viewClass == IntPtr.Zero) return IntPtr.Zero;
+            IntPtr provider = Il2CppRaw.FindObjectIncludingInactive(_viewProviderClass);
+            if (provider == IntPtr.Zero) return IntPtr.Zero;
+            foreach (IntPtr v in Il2CppRaw.ReadObjectArray(Il2CppRaw.InvokeObjectGetter(provider, _getViews)))
+                if (v != IntPtr.Zero && Il2CppRaw.ReadBoolField(v, _viewClass, "IsLooking")) return v;
+            return IntPtr.Zero;
         }
 
         /// <summary>
@@ -568,7 +645,7 @@ namespace NoImNotAHumanAccess.World
             // alt-tab-induced reload — dereferencing it below (GetComponentWorldPosition / AimCameraAt / FocusTarget)
             // is an uncatchable native access violation, which is exactly the crash-with-no-log signature. Re-validate
             // it's still a live Unity object each frame and abort the activation cleanly if not, instead of derefing a
-            // destroyed object. Cheap (one transform read); see Il2CppRaw.IsAlive.
+            // destroyed object. Cheap (one field read); see Il2CppRaw.IsAlive.
             if (!Il2CppRaw.IsAlive(_activateObj))
             {
                 MelonLogger.Msg("[ActionMenu] activation target no longer alive (destroyed mid-activation) — aborting.");
@@ -602,25 +679,11 @@ namespace NoImNotAHumanAccess.World
                     _inRangeSettleUntil = now + InRangeSettleSeconds; // first in-range frame: start the settle timer
                 else if (now >= _inRangeSettleUntil)
                 {
+                    // This only QUEUES the key; the game reads it over the next frames. Don't clear focus here, or the
+                    // press lands on an untargeted object and does nothing.
                     PressInteractKey();
                     _interactPressed = true;
                     MelonLogger.Msg("[ActionMenu] in range, aimed + settled, injected interact (Space).");
-
-                    // FIRE-AND-DETACH (Save): stop TRACKING the object across frames (no reconcile that would deref a
-                    // pointer during the async save write), but do NOT clear focus or end activation on THIS tick.
-                    // PressInteractKey only QUEUES the Space edge — the game reads it over the NEXT frame(s), and the hold
-                    // is released later by Tick's wall-clock timer. Clearing IsTargeted this same tick pulled the focus
-                    // out from under the not-yet-consumed press, so the game's interact fired at an untargeted object and
-                    // did NOTHING (the "Save/Kombucha doesn't activate unless I also press Space" bug). So we just drop
-                    // the forced-focus bookkeeping (no more cross-frame deref) and let the activation window run its
-                    // normal course: the press lands with the object still targeted, then activation ends on engage/timeout
-                    // and ReconcileWhenFreeRoam (pointer-free) tidies focus.
-                    if (_detachAfterPress)
-                    {
-                        _focusedView = IntPtr.Zero;
-                        _focusSeenEngaged = false;
-                        MelonLogger.Msg("[ActionMenu] Save/consumable fired — stopped cross-frame tracking (focus left for the press to land).");
-                    }
                 }
             }
 
@@ -638,7 +701,6 @@ namespace NoImNotAHumanAccess.World
             _activateObj = IntPtr.Zero;
             _interactPressed = false;
             _inRangeSettleUntil = 0f;
-            _detachAfterPress = false;
         }
 
         // Inject Space DOWN (held). We deliberately DON'T release in the same call: an immediate release + a second
@@ -1268,15 +1330,6 @@ namespace NoImNotAHumanAccess.World
             return IL2CPP.il2cpp_object_get_class(o) == _dialogInteractableClass;
         }
 
-        /// <summary>True if <paramref name="o"/>'s runtime class is <c>SaveInteractable</c>. Save alone kicks off the
-        /// game's ASYNC save write on activation, so it gets the fire-and-detach treatment (see _saveInteractableClass /
-        /// _detachAfterPress). Class-pointer match.</summary>
-        private bool IsSave(IntPtr o)
-        {
-            if (o == IntPtr.Zero || _saveInteractableClass == IntPtr.Zero) return false;
-            return IL2CPP.il2cpp_object_get_class(o) == _saveInteractableClass;
-        }
-
         /// <summary>
         /// Whether it's currently NIGHT, per the game's <c>IDayNightController.CurrentTimeOfDay</c> (ETimeOfDay:
         /// Day=0, Night=1). Used to hide the cat at night (it's petable in the day only). FAILS CLOSED (returns false ⇒
@@ -1445,8 +1498,6 @@ namespace NoImNotAHumanAccess.World
                 _moonshineIngredientClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure._NINAH__InteractableObjects.Objects.Moonshine", "MoonshineIngredientInteractable");
                 _endingLaunchClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure", "EndingLaunchInteractable");
                 _localizeStringEventClass = Il2CppRaw.GetClass("Unity.Localization.dll", "UnityEngine.Localization.Components", "LocalizeStringEvent");
-                // SaveInteractable — identified so GoToSelected can fire-and-detach it (see _saveInteractableClass).
-                _saveInteractableClass = Il2CppRaw.GetClass(GameAsm, "_Code.Infrastructure", "SaveInteractable");
                 _stateController = ZenjectResolver.Resolve("_Code.Infrastructure.StateObjects", "IStateObjectController");
                 if (_stateController != IntPtr.Zero)
                     _getState = Il2CppRaw.GetMethod(IL2CPP.il2cpp_object_get_class(_stateController), "GetState", 1);

@@ -27,6 +27,7 @@ namespace NoImNotAHumanAccess.World
 
         private bool _resolved;
         private IntPtr _inputHandlingClass; // _Code.Player.InputHandling (MonoBehaviour)
+        private IntPtr _getExitTriggered;   // get_UIExitTriggered
         private IntPtr _getCurrentDevice;   // get_CurrentDevice (diagnostic only)
 
         // Unity InputSystem PlayerInput / InputActionMap — READ-ONLY F8 diagnostics: what control scheme + action map are
@@ -59,6 +60,24 @@ namespace NoImNotAHumanAccess.World
             catch (Exception e)
             {
                 MelonLogger.Warning($"[InputModeGate] IsWorldRoam threw: {e.Message}; treating as NOT roam.");
+                return false;
+            }
+        }
+
+        /// <summary>Diagnostic: true on the frame the game's own Exit action fires (Q / Escape / pad B). The action only exists on
+        /// the UI map, so this is always false in free-roam. False if it can't be read.</summary>
+        public bool ExitPressed()
+        {
+            try
+            {
+                EnsureResolved();
+                if (_inputHandlingClass == IntPtr.Zero || _getExitTriggered == IntPtr.Zero) return false;
+                IntPtr ih = Il2CppRaw.FindObjectIncludingInactive(_inputHandlingClass);
+                return ih != IntPtr.Zero && Il2CppRaw.InvokeBoolGetter(ih, _getExitTriggered);
+            }
+            catch (Exception e)
+            {
+                MelonLogger.Warning($"[InputModeGate] ExitPressed threw: {e.Message}");
                 return false;
             }
         }
@@ -117,6 +136,7 @@ namespace NoImNotAHumanAccess.World
                 _inputHandlingClass = Il2CppRaw.GetClass(GameAsm, "_Code.Player", "InputHandling");
                 if (_inputHandlingClass != IntPtr.Zero)
                 {
+                    _getExitTriggered = Il2CppRaw.GetMethod(_inputHandlingClass, "get_UIExitTriggered", 0);
                     _getCurrentDevice = Il2CppRaw.GetMethod(_inputHandlingClass, "get_CurrentDevice", 0);
                 }
 
@@ -134,7 +154,7 @@ namespace NoImNotAHumanAccess.World
                 }
 
                 MelonLogger.Msg($"[InputModeGate] resolved: inputHandling={_inputHandlingClass != IntPtr.Zero} " +
-                                $"getCurrentDevice={_getCurrentDevice != IntPtr.Zero} playerInput={_playerInputClass != IntPtr.Zero} " +
+                                $"getExit={_getExitTriggered != IntPtr.Zero} getCurrentDevice={_getCurrentDevice != IntPtr.Zero} playerInput={_playerInputClass != IntPtr.Zero} " +
                                 $"getScheme={_getCurrentScheme != IntPtr.Zero} getMap={_getCurrentMap != IntPtr.Zero} " +
                                 $"mapName={_getMapName != IntPtr.Zero} mapEnabled={_getMapEnabled != IntPtr.Zero}");
             }

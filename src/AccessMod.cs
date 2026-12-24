@@ -7,7 +7,7 @@ using NoImNotAHumanAccess.Speech;
 using NoImNotAHumanAccess.World;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(NoImNotAHumanAccess.AccessMod), "I'm a Blind Human", "1.1.0", "objectinspace")]
+[assembly: MelonInfo(typeof(NoImNotAHumanAccess.AccessMod), "I'm a Blind Human", "1.1.1", "objectinspace")]
 [assembly: MelonGame("Trioskaz", "NoImNotAHuman")]
 
 namespace NoImNotAHumanAccess
@@ -84,11 +84,9 @@ namespace NoImNotAHumanAccess
         private const KeyCode RadioTuneRightKey = KeyCode.RightArrow;
         private const KeyCode RadioBandDownKey = KeyCode.UpArrow;
         private const KeyCode RadioBandUpKey = KeyCode.DownArrow;
-        // LEAVE the current interaction. PRIMARY exit is now the game's OWN q (the mod opens views through the game's
-        // targeted-entry path — see ActionMenu.GoToSelected — so the game registers the open view as the current
-        // interaction and its native q/back-out closes it; this replaced the old cold-Act() entry that q couldn't
-        // unwind). Backspace is kept as a mod-driven FALLBACK (ForceLeave) in case a given view still won't unwind
-        // natively — it's free (Enter took over activate) and a no-op when nothing's engaged, so it's safe anytime.
+        // LEAVE the current interaction. The PRIMARY exit is the game's own Q, handled by the game;
+        // ActionMenu.KeepOpenViewTargeted keeps the condition it depends on true in 2D views. Backspace is a mod-driven
+        // FALLBACK (ForceLeave) for anything Q won't close. It's a no-op when nothing's engaged, so it's safe anytime.
         private const KeyCode LeaveKey = KeyCode.Backspace;
 
         // Alt-tab crash workaround (Unity UUM-126552, fixed upstream in 6000.3.14f1 — this game ships 6000.3.10f1).
@@ -312,6 +310,11 @@ namespace NoImNotAHumanAccess
             // (Not in Fridge/Radio/Phone/Pause/MainMenu — those legitimately have something engaged or are menus.)
             if (ctx == InputContextKind.ThreeD || ctx == InputContextKind.None || ctx == InputContextKind.RoomPhoto)
                 _actionMenu?.ReconcileWhenFreeRoam();
+
+            // The game handles Q itself; we only keep the condition it needs (the open door/window staying targeted).
+            _actionMenu?.KeepOpenViewTargeted();
+            if (Input.GetKeyDown(KeyCode.Q))
+                MelonLogger.Msg($"[Input] Q pressed in {ctx} (game Exit action fired={_inputModeGate?.ExitPressed()}).");
 
             // Radio: tuning is HELD (per-frame sweep), unlike the edge-based selection below. Held Left/Right arrows drive
             // RotateKnob every frame, and Tick narrates closeness while tuning. Band toggle (Up/Down) is an edge action

@@ -261,6 +261,15 @@ namespace NoImNotAHumanAccess.Interop
             return value;
         }
 
+        /// <summary>Write an instance bool field. No-op if the object, class or field is missing.</summary>
+        public static unsafe void WriteBoolField(IntPtr objPtr, IntPtr klass, string fieldName, bool value)
+        {
+            if (objPtr == IntPtr.Zero || klass == IntPtr.Zero) return;
+            IntPtr field = IL2CPP.il2cpp_class_get_field_from_name(klass, fieldName);
+            if (field == IntPtr.Zero) return;
+            IL2CPP.il2cpp_field_set_value(objPtr, field, (void*)(&value));
+        }
+
         /// <summary>
         /// Find a component of the given class on <paramref name="go"/> or any ANCESTOR, by walking the
         /// transform parent chain and calling raw <see cref="GetComponent"/> at each level. Returns zero if
