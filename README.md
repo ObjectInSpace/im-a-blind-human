@@ -42,7 +42,7 @@ The mod claims the arrow keys and Enter **only** in the four contexts where the 
 
 - **NVDA** — works out of the box; arrow keys pass through to the game.
 - **Narrator / no screen reader** — speech uses a built-in Windows voice, separate from Narrator's own.
-- **JAWS** — speech works via FSAPI. JAWS intercepts the arrow keys, so arrow-key navigation may not work, and the mod doesn't currently include a workaround. If you play with JAWS, please file an issue to say how it goes.
+- **JAWS** — supported, but not yet tested with this version. If anything doesn't work, please file an issue.
 
 ## How it works
 

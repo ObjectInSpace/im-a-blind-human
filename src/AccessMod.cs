@@ -66,8 +66,8 @@ namespace NoImNotAHumanAccess
         // Fridge = hover-only grid; Radio = gamepad-only knob; ThreeD = Move is WASD, UI map inactive). So the mod claims
         // arrows in EXACTLY those four contexts and NEVER in MainMenu/Pause (where the game's own uGUI Navigate uses them
         // — see the ctx guards below). See memory project-nimnah-arrows-for-stepping-feasibility + project-nimnah-input-
-        // bindings-rip. NOTE: JAWS swallows arrows and there is currently no workaround (the F11 relay is gone, and the old
-        // PageUp/PageDown fallback was removed per the user's "replace outright" decision — NVDA works natively).
+        // bindings-rip. NOTE: JAWS swallowed arrows in June 2026, when speech still went through Unity's AssistiveSupport.
+        // Not retested since that was dropped; the F11 relay built for it is gone (the old PageUp/PageDown fallback was removed per the user's "replace outright" decision — NVDA works natively).
         //
         // Up/Down = step every vertical list (3D action menu, 2D room photo, fridge). Enter = activate the selection.
         // One scheme everywhere, so a 2D⇄3D context MISCLASSIFICATION can only ever select the wrong list. In the 3D

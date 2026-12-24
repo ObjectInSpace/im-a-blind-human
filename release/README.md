@@ -52,9 +52,8 @@ If you're upgrading from 1.0.3 or earlier, you can delete `Mods\UnityAccessibili
 - **NVDA** — works out of the box; arrows pass through to the game.
 - **Narrator / no screen reader** — speech uses a built-in Windows voice, separate from
   Narrator's own.
-- **JAWS** — speech works via FSAPI. JAWS intercepts the arrow keys, so arrow-key navigation
-  may not work, and the mod doesn't currently include a workaround. If you play with JAWS,
-  please file an issue to say how it goes.
+- **JAWS** — supported, but not yet tested with this version. If anything doesn't work,
+  please file an issue.
 
 ## Licenses
 
