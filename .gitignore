@@ -15,3 +15,6 @@ __pycache__/
 
 # Build output: packaged release zips (regenerable via release/pack.ps1)
 release/*.zip
+
+# Downloads bundled by release/pack-portable.ps1
+release/cache/

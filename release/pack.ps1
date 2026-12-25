@@ -50,14 +50,10 @@ Copy-Item (Join-Path $proj "vendor\prism.net\LICENSE"), (Join-Path $proj "vendor
 # README -> zip root
 Copy-Item (Join-Path $relDir "README.md") $stage -Force
 
-# 4. Zip it.
+# 4. Zip it, with no wrapper folder, so it extracts straight into the game folder.
 $zipPath = Join-Path $relDir "$pkgName.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zipPath -CompressionLevel Optimal
-
-# Compress-Archive flattens away the top folder if we glob with \*, so re-pack including the named folder.
-Remove-Item $zipPath -Force
-Compress-Archive -Path $stage -DestinationPath $zipPath -CompressionLevel Optimal
 
 Write-Host ""
 Write-Host "Built: $zipPath"
